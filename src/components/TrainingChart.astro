@@ -1,7 +1,8 @@
 ---
 // Dual-area training chart: monthly lifting volume (green) overlaid with
 // workout count (purple). Data comes from the Hevy API at build time.
-// Hovering snaps a crosshair to the nearest month and shows both values.
+// Hovering glides a crosshair + label pill to the nearest month; the whole
+// chart draws itself in when scrolled into view.
 import { getHevyData } from '@/lib/hevy';
 
 const MONTHS = 12;
@@ -12,6 +13,7 @@ const VB = { w: 800, h: 260, padX: 8, padTop: 24, padBottom: 40 };
 const plotH = VB.h - VB.padTop - VB.padBottom;
 const baseY = VB.h - VB.padBottom;
 const stepX = (VB.w - VB.padX * 2) / (MONTHS - 1);
+const pillTop = VB.h - 24; // crosshair ends where the x-label pill begins
 
 const maxVolume = Math.max(...buckets.map(b => b.volume), 1);
 const maxCount  = Math.max(...buckets.map(b => b.count), 1);
@@ -22,6 +24,7 @@ const points = buckets.map((b, i) => ({
   volY:   VB.padTop + plotH * (1 - b.volume / maxVolume),
   cntY:   VB.padTop + plotH * (1 - b.count / maxCount),
   label:  b.label,
+  year:   b.year,
   volume: Math.round(b.volume).toLocaleString(),
   count:  b.count,
 }));
@@ -62,33 +65,47 @@ const uid = 'tc-' + Math.random().toString(36).slice(2, 8);
           <stop offset="0%"   stop-color="var(--dracula-purple)" stop-opacity="0.28" />
           <stop offset="100%" stop-color="var(--dracula-purple)" stop-opacity="0" />
         </linearGradient>
+        {/* Crosshair fades out toward the top, Vercel-analytics style */}
+        <linearGradient id={`${uid}-cross`} x1="0" y1={VB.padTop} x2="0" y2={pillTop} gradientUnits="userSpaceOnUse">
+          <stop offset="0%"   stop-color="var(--text)" stop-opacity="0" />
+          <stop offset="100%" stop-color="var(--text)" stop-opacity="0.55" />
+        </linearGradient>
+        <pattern id={`${uid}-dots`} width="22" height="22" patternUnits="userSpaceOnUse">
+          <circle class="tc-grid-dot" cx="1.5" cy="1.5" r="1.2" />
+        </pattern>
       </defs>
 
+      {/* Dot-grid backdrop */}
+      <rect class="tc-grid" x={VB.padX} y={VB.padTop} width={VB.w - VB.padX * 2} height={plotH} fill={`url(#${uid}-dots)`} />
+
       {/* Area fills */}
-      <path d={toArea(cntLine)} fill={`url(#${uid}-cnt)`} />
-      <path d={toArea(volLine)} fill={`url(#${uid}-vol)`} />
+      <path class="tc-area" d={toArea(cntLine)} fill={`url(#${uid}-cnt)`} />
+      <path class="tc-area" d={toArea(volLine)} fill={`url(#${uid}-vol)`} />
 
-      {/* Smooth lines */}
-      <path d={cntLine} fill="none" stroke="var(--dracula-purple)"
+      {/* Smooth lines (pathLength lets CSS draw them in with a dash trick) */}
+      <path class="tc-line tc-line-cnt" d={cntLine} pathLength="100" fill="none" stroke="var(--dracula-purple)"
         stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
-      <path d={volLine} fill="none" stroke="var(--dracula-green)"
+      <path class="tc-line tc-line-vol" d={volLine} pathLength="100" fill="none" stroke="var(--dracula-green)"
         stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
 
-      {/* Crosshair + dots, revealed on hover */}
-      <line class="tc-crosshair" x1="0" y1={VB.padTop} x2="0" y2={baseY} />
-      <circle class="tc-dot tc-dot-cnt" cx="0" cy="0" r="4.5" fill="var(--dracula-purple)" />
-      <circle class="tc-dot tc-dot-vol" cx="0" cy="0" r="4.5" fill="var(--dracula-green)" />
+      {/* Crosshair + dots, revealed on hover; moved via CSS transform so they glide */}
+      <line class="tc-crosshair tc-mv" x1="0" y1={VB.padTop} x2="0" y2={pillTop} stroke={`url(#${uid}-cross)`} />
+      <circle class="tc-dot tc-dot-cnt tc-mv" r="4.5" fill="var(--dracula-purple)" stroke="var(--bg)" stroke-width="1.5" />
+      <circle class="tc-dot tc-dot-vol tc-mv" r="4.5" fill="var(--dracula-green)" stroke="var(--bg)" stroke-width="1.5" />
 
-      {/* X-axis month labels */}
-      {points.map(p => (
-        <text class="tc-xlabel" x={p.x} y={VB.h - 10} text-anchor="middle">{p.label}</text>
+      {/* Pill that highlights the hovered month label */}
+      <rect class="tc-xpill tc-mv" x="-21" y={pillTop} width="42" height="20" rx="10" />
+
+      {/* X-axis month labels, staggered in on reveal */}
+      {points.map((p, i) => (
+        <text class="tc-xlabel" x={p.x} y={VB.h - 10} text-anchor="middle" style={`--d:${0.5 + i * 0.045}s`}>{p.label}</text>
       ))}
 
       {/* Invisible hit zones, one per month */}
       {points.map((p, i) => (
         <rect class="tc-hit" x={p.x - stepX / 2} y="0" width={stepX} height={VB.h}
-          data-x={p.x} data-voly={p.volY} data-cnty={p.cntY}
-          data-label={p.label} data-volume={p.volume} data-count={p.count} />
+          data-i={i} data-x={p.x} data-voly={p.volY} data-cnty={p.cntY}
+          data-label={`${p.label} ${p.year}`} data-volume={p.volume} data-count={p.count} />
       ))}
     </svg>
 
@@ -129,26 +146,48 @@ const uid = 'tc-' + Math.random().toString(36).slice(2, 8);
     if (!fig || !svg || !tip) return;
 
     const cross  = svg.querySelector<SVGLineElement>('.tc-crosshair')!;
+    const pill   = svg.querySelector<SVGRectElement>('.tc-xpill')!;
     const dotVol = svg.querySelector<SVGCircleElement>('.tc-dot-vol')!;
     const dotCnt = svg.querySelector<SVGCircleElement>('.tc-dot-cnt')!;
+    const labels = svg.querySelectorAll<SVGTextElement>('.tc-xlabel');
     const els = {
       date: tip.querySelector<HTMLElement>('.tc-tip-date')!,
       vol:  tip.querySelector<HTMLElement>('.tc-tip-vol')!,
       cnt:  tip.querySelector<HTMLElement>('.tc-tip-cnt')!,
     };
+    let activeLabel: SVGTextElement | null = null;
+
+    // Draw-in reveal when the chart scrolls into view.
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      fig.classList.add('tc-anim');
+      new IntersectionObserver((entries, obs) => {
+        if (entries.some(e => e.isIntersecting)) {
+          fig!.classList.add('tc-in');
+          obs.disconnect();
+        }
+      }, { threshold: 0.3 }).observe(fig);
+    }
 
     function showPoint(hit: HTMLElement) {
+      // First hover: snap into place instead of gliding from the last spot.
+      if (!fig!.classList.contains('tc-active')) {
+        fig!.classList.add('tc-snap');
+        requestAnimationFrame(() => requestAnimationFrame(() => fig!.classList.remove('tc-snap')));
+      }
+
       const rect = svg!.getBoundingClientRect();
       const x    = +hit.dataset.x!;
       const volY = +hit.dataset.voly!;
       const cntY = +hit.dataset.cnty!;
 
-      cross.setAttribute('x1', String(x));
-      cross.setAttribute('x2', String(x));
-      dotVol.setAttribute('cx', String(x));
-      dotVol.setAttribute('cy', String(volY));
-      dotCnt.setAttribute('cx', String(x));
-      dotCnt.setAttribute('cy', String(cntY));
+      cross.style.transform  = `translateX(${x}px)`;
+      pill.style.transform   = `translateX(${x}px)`;
+      dotVol.style.transform = `translate(${x}px, ${volY}px)`;
+      dotCnt.style.transform = `translate(${x}px, ${cntY}px)`;
+
+      activeLabel?.classList.remove('tc-on');
+      activeLabel = labels[+hit.dataset.i!] ?? null;
+      activeLabel?.classList.add('tc-on');
 
       els.date.textContent = hit.dataset.label ?? '';
       els.vol.textContent  = `${hit.dataset.volume} kg`;
@@ -169,7 +208,11 @@ const uid = 'tc-' + Math.random().toString(36).slice(2, 8);
     fig.querySelectorAll<HTMLElement>('.tc-hit').forEach(hit =>
       hit.addEventListener('mouseenter', () => showPoint(hit))
     );
-    svg.addEventListener('mouseleave', () => fig.classList.remove('tc-active'));
+    svg.addEventListener('mouseleave', () => {
+      fig.classList.remove('tc-active');
+      activeLabel?.classList.remove('tc-on');
+      activeLabel = null;
+    });
   }
 
   document.addEventListener('astro:page-load', initTrainingChart);

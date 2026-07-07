@@ -759,33 +759,70 @@ nav a, nav button { cursor: pointer; }
   font-size: 11px;
   font-family: var(--font-mono);
   fill: var(--text-faint);
+  transition: fill 0.15s ease;
 }
+.tchart .tc-xlabel.tc-on { fill: var(--bg); }
+.tchart .tc-xpill { fill: var(--text); }
+.tchart .tc-grid { opacity: 0.5; }
+.tchart .tc-grid-dot { fill: var(--text-faint); }
 .tchart .tc-crosshair {
-  stroke: rgba(255, 255, 255, 0.2);
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
 }
-[data-theme="light"] .tchart .tc-crosshair { stroke: rgba(0, 0, 0, 0.15); }
-.tchart .tc-dot { filter: drop-shadow(0 0 4px currentColor); }
+.tchart .tc-dot { filter: drop-shadow(0 0 6px currentColor); }
 .tchart .tc-hit { fill: transparent; cursor: crosshair; }
 
-/* Crosshair, dots and tooltip are hidden until a point is hovered. */
+/* Hover elements glide between months; hidden until a point is hovered.
+   tc-snap (first hover) kills the transform glide so nothing slides in
+   from a stale position. */
+.tchart .tc-mv {
+  transition: transform 0.25s cubic-bezier(0.3, 0.8, 0.3, 1), opacity 0.15s ease;
+}
+.tchart.tc-snap .tc-mv { transition-duration: 0s, 0.15s; }
 .tchart .tc-crosshair,
 .tchart .tc-dot,
-.tchart .tc-tooltip {
-  opacity: 0;
-  transition: opacity 0.12s ease;
-}
+.tchart .tc-xpill,
+.tchart .tc-tooltip { opacity: 0; }
 .tchart.tc-active .tc-crosshair,
 .tchart.tc-active .tc-dot,
+.tchart.tc-active .tc-xpill,
 .tchart.tc-active .tc-tooltip { opacity: 1; }
+
+/* Scroll-into-view reveal: grid fades, lines draw themselves, areas rise,
+   labels and legend stagger in. tc-anim is added by JS (skipped when the
+   user prefers reduced motion), tc-in when the chart enters the viewport. */
+.tchart.tc-anim .tc-grid,
+.tchart.tc-anim .tc-area,
+.tchart.tc-anim .tc-line,
+.tchart.tc-anim .tc-xlabel { opacity: 0; }
+.tchart.tc-anim .tc-line { stroke-dasharray: 100; stroke-dashoffset: 100; }
+.tchart.tc-anim .tc-xlabel { transform: translateY(8px); }
+.tchart.tc-anim ~ .tc-legend { opacity: 0; }
+
+.tchart.tc-in .tc-grid { opacity: 0.5; transition: opacity 1.2s ease 0.2s; }
+.tchart.tc-in .tc-line {
+  opacity: 1;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 1.5s cubic-bezier(0.65, 0, 0.35, 1);
+}
+.tchart.tc-in .tc-line-cnt { transition-delay: 0.15s; }
+.tchart.tc-in .tc-area { opacity: 1; transition: opacity 1s ease 0.6s; }
+.tchart.tc-in .tc-xlabel {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 0.5s ease var(--d),
+    transform 0.5s cubic-bezier(0.2, 0.7, 0.3, 1) var(--d),
+    fill 0.15s ease;
+}
+.tchart.tc-in ~ .tc-legend { opacity: 1; transition: opacity 0.8s ease 1s; }
 
 .tchart .tc-tooltip {
   position: absolute;
   left: 0;
   top: 0;
   background: rgba(14, 14, 20, 0.96);
-  color: var(--fg);
+  color: var(--text);
   font-family: var(--font-sans);
   padding: 0.6rem 0.85rem;
   border-radius: 10px;
@@ -795,7 +832,12 @@ nav a, nav button { cursor: pointer; }
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
   border: 1px solid rgba(255, 255, 255, 0.1);
   min-width: 160px;
+  transition:
+    left 0.25s cubic-bezier(0.3, 0.8, 0.3, 1),
+    top 0.25s cubic-bezier(0.3, 0.8, 0.3, 1),
+    opacity 0.15s ease;
 }
+.tchart.tc-snap .tc-tooltip { transition-duration: 0s, 0s, 0.15s; }
 [data-theme="light"] .tchart .tc-tooltip {
   background: rgba(255, 255, 255, 0.97);
   border-color: rgba(0, 0, 0, 0.1);
@@ -804,7 +846,7 @@ nav a, nav button { cursor: pointer; }
 .tchart .tc-tip-date {
   font-weight: 600;
   font-size: 0.78rem;
-  color: var(--fg);
+  color: var(--text);
   margin-bottom: 0.4rem;
   letter-spacing: 0.01em;
 }
@@ -829,7 +871,7 @@ nav a, nav button { cursor: pointer; }
 .tchart .tc-tip-cnt {
   font-weight: 600;
   font-size: 0.85rem;
-  color: var(--fg);
+  color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 /* ── Legend below chart ──────────────────────────────────── */
