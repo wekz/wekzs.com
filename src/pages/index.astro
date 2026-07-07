@@ -64,8 +64,9 @@ const personSchema = {
       // real hard reload (no storage = no caching).
       const firstLoad = !(window as any).__homeIntroPlayed;
       (window as any).__homeIntroPlayed = true;
+      const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-      if (!firstLoad) {
+      if (!firstLoad || reducedMotion) {
         // Soft navigation back to home — show the finished state instantly,
         // grey // with no purple flash (no is-typing/is-typed needed).
         commentEl.textContent = '//';
@@ -77,17 +78,25 @@ const personSchema = {
       const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
       const rnd = (min: number, max: number) => min + Math.random() * (max - min);
 
+      // Caret holds solid while "keys are pressed", blinks in the pauses.
       const typeStr = async (el: HTMLElement, str: string) => {
+        badge?.classList.add('is-busy');
         for (const ch of str) {
-          el.textContent += ch;
+          const span = document.createElement('span');
+          span.className = 'ch';
+          span.textContent = ch;
+          el.append(span);
           await wait(rnd(55, 130));
         }
+        badge?.classList.remove('is-busy');
       };
       const deleteN = async (el: HTMLElement, n: number) => {
+        badge?.classList.add('is-busy');
         for (let i = 0; i < n; i++) {
-          el.textContent = (el.textContent || '').slice(0, -1);
+          el.lastElementChild?.remove();
           await wait(rnd(40, 80));
         }
+        badge?.classList.remove('is-busy');
       };
 
       // "Press to start" flicks on once the badge line is finished.

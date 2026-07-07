@@ -149,6 +149,13 @@
 .home-badge {
   display: flex;
   align-items: center;
+  /* Reserve one full text line up front — before typing starts the caret bar
+     is the only (shorter) content, and without this the line grows a couple
+     of px on the first character and nudges the h1 below. Fixed height (not
+     min-height) so engine subpixel rounding differences between the line box
+     and em lengths can never move the layout; the single line never wraps. */
+  height: 1.6em;
+  line-height: 1.6;
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.12em;
@@ -161,12 +168,43 @@
 
 /* The blinking caret lives at the end of the line from the very start —
    both spans begin empty, so it sits at the far left and rides right as
-   characters are typed in. */
+   characters are typed in. A glowing bar that fades smoothly, holds solid
+   while typing (is-busy) and blinks only in the thinking pauses. */
 .home-badge::after {
-  content: '|';
-  color: var(--dracula-green);
-  margin-left: 0.1rem;
-  animation: term-blink 1s step-end infinite;
+  content: '';
+  display: inline-block;
+  width: 2px;
+  height: 1.2em;
+  margin-left: 0.25em;
+  border-radius: 1px;
+  vertical-align: text-bottom;
+  background: var(--dracula-green);
+  box-shadow: 0 0 6px rgba(80, 250, 123, 0.7);
+  animation: caret-blink 1.1s ease-in-out infinite;
+}
+[data-theme="light"] .home-badge::after {
+  background: #16a34a;
+  box-shadow: 0 0 6px rgba(22, 163, 74, 0.5);
+}
+.home-badge.is-busy::after { animation: none; opacity: 1; }
+
+/* Each typed character rises in with a tiny fade + blur */
+.home-badge .ch {
+  display: inline-block;
+  white-space: pre;
+  animation: ch-in 0.18s ease-out;
+}
+@keyframes ch-in {
+  from { opacity: 0; transform: translateY(3px); filter: blur(2px); }
+  to   { opacity: 1; transform: none; filter: none; }
+}
+@keyframes caret-blink {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-badge::after { animation: none; }
+  .home-badge .ch { animation: none; }
 }
 
 .home-badge-comment {
@@ -196,10 +234,6 @@
   white-space: pre;
 }
 
-@keyframes term-blink {
-  0%, 100% { opacity: 1; }
-  50%       { opacity: 0; }
-}
 
 
 
