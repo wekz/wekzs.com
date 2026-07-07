@@ -1,7 +1,7 @@
 // Build-time data layer for the Hevy workout API.
 // Runs only during `astro build` (Node.js environment) — never in the browser.
-// Cache strategy: disk file (.hevy-cache.json) keyed by month+version, so the
-// API is called at most once per calendar month. Each deploy on Vercel refetches.
+// Cache strategy: disk file (.hevy-cache.json) keyed by day+version, so the
+// API is called at most once per day. Each deploy on Vercel refetches.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -13,8 +13,8 @@ const monthNames    = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oc
 const CACHE_FILE    = path.resolve('.hevy-cache.json');
 const MAX_PAGES     = 40;
 
-const monthKey = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+const dayKey = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 function emptyBuckets(months: number): Bucket[] {
   const today = new Date();
@@ -55,10 +55,10 @@ export function getHevyData(months: number): Promise<HevyData> {
 }
 
 async function _fetch(months: number): Promise<HevyData> {
-  const currentMonth = monthKey();
+  const today = dayKey();
   try {
     const cached = JSON.parse(fs.readFileSync(CACHE_FILE, 'utf-8'));
-    if (cached.v === CACHE_VERSION && cached.months === months && cached.month === currentMonth) {
+    if (cached.v === CACHE_VERSION && cached.months === months && cached.day === today) {
       return { monthlyVolume: cached.buckets };
     }
   } catch { /* cache miss */ }
@@ -90,7 +90,7 @@ async function _fetch(months: number): Promise<HevyData> {
   }
 
   try {
-    fs.writeFileSync(CACHE_FILE, JSON.stringify({ v: CACHE_VERSION, month: currentMonth, months, buckets }));
+    fs.writeFileSync(CACHE_FILE, JSON.stringify({ v: CACHE_VERSION, day: today, months, buckets }));
   } catch { /* best-effort */ }
 
   return { monthlyVolume: buckets };
