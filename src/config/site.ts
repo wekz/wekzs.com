@@ -11,5 +11,5 @@ export const SITE = {
   github:      'https://github.com/wekz',
   githubRepo:  'https://github.com/wekz/wekzs.com',
   linkedin:    'https://www.linkedin.com/in/veljkoaleksic/',
-  hevy:        'https://hevy.com/user/veljavex',
+  hevy:        'https://hevy.com/user/wekzs',
 } as const;
