@@ -20,7 +20,7 @@ const personSchema = {
         <div class="home-badge" aria-label="// open for contribution">
           <span class="home-badge-comment" data-text="//"></span><span class="home-badge-text" data-text="open_to_collaborate"></span>
         </div>
-        <h1><span class="home-name-v">Veljko</span> <span class="home-name-a">Aleksić</span></h1>
+        <h1><span class="home-name-v" data-text="Veljko">Veljko</span> <span class="home-name-a" data-text="Aleksić">Aleksić</span></h1>
         <p class="home-role">QA Engineer at <a href="/work" class="home-role-link">ecd.rs</a></p>
         <p class="home-desc">Obsessed with how things work and why they break.</p>
         <button class="home-cmd-hint" id="open-cmd" aria-label="Open command palette">
@@ -116,6 +116,34 @@ const personSchema = {
         cmdHint?.classList.add('lit');
       })();
       }
+    }
+
+    // Spotlight hover on the hero name: feed the cursor position (relative to
+    // each name span) to the CSS mask that reveals the coloured copy.
+    // Writes happen once per frame (rAF) with a light lerp — the spot glides
+    // after the cursor instead of chasing every mousemove event.
+    const heroH1 = document.querySelector<HTMLElement>('.home-left h1');
+    if (heroH1 && matchMedia('(hover: hover)').matches) {
+      const names = [...heroH1.querySelectorAll<HTMLElement>('[data-text]')];
+      let tx = 0, ty = 0, cx = 0, cy = 0, raf = 0;
+      const tick = () => {
+        cx += (tx - cx) * 0.22;
+        cy += (ty - cy) * 0.22;
+        for (const span of names) {
+          const r = span.getBoundingClientRect();
+          span.style.setProperty('--mx', `${(cx - r.left).toFixed(1)}px`);
+          span.style.setProperty('--my', `${(cy - r.top).toFixed(1)}px`);
+        }
+        raf = requestAnimationFrame(tick);
+      };
+      heroH1.addEventListener('mouseenter', (e) => {
+        cx = tx = e.clientX;
+        cy = ty = e.clientY;
+        cancelAnimationFrame(raf);
+        raf = requestAnimationFrame(tick);
+      });
+      heroH1.addEventListener('mousemove', (e) => { tx = e.clientX; ty = e.clientY; });
+      heroH1.addEventListener('mouseleave', () => cancelAnimationFrame(raf));
     }
 
     const clockEl = document.getElementById('home-clock');

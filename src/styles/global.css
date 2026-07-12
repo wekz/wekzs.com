@@ -247,15 +247,42 @@
 }
 .home-name-v,
 .home-name-a {
+  position: relative;
   display: inline-block;
-  transition: color 0.2s;
   user-select: none;
 }
+.home-name-v { --spot: var(--dracula-green); }
+.home-name-a { --spot: var(--dracula-pink); }
+[data-theme="light"] .home-name-v { --spot: #16a34a; }
+[data-theme="light"] .home-name-a { --spot: #be185d; }
+
+/* Spotlight hover: a coloured copy of the name sits on top of the white one,
+   masked to a soft circle that follows the cursor (--mx/--my set by JS). */
 @media (hover: hover) {
-  .home-name-v:hover { color: var(--dracula-green); }
-  .home-name-a:hover { color: var(--dracula-pink); }
-  [data-theme="light"] .home-name-v:hover { color: #16a34a; }
-  [data-theme="light"] .home-name-a:hover { color: #be185d; }
+  .home-name-v::after,
+  .home-name-a::after {
+    content: attr(data-text);
+    position: absolute;
+    inset: 0;
+    color: var(--spot);
+    text-shadow: 0 0 22px color-mix(in srgb, var(--spot) 45%, transparent);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.35s ease;
+    /* The gradient is built once; only its position moves with the cursor.
+       Regenerating mask-image per mousemove was repainting the huge glyphs
+       several times a frame and stuttered. */
+    -webkit-mask-image: radial-gradient(circle closest-side, #000 45%, transparent 80%);
+    -webkit-mask-size: 370px 370px;
+    -webkit-mask-repeat: no-repeat;
+    -webkit-mask-position: calc(var(--mx, -9999px) - 185px) calc(var(--my, -9999px) - 185px);
+    mask-image: radial-gradient(circle closest-side, #000 45%, transparent 80%);
+    mask-size: 370px 370px;
+    mask-repeat: no-repeat;
+    mask-position: calc(var(--mx, -9999px) - 185px) calc(var(--my, -9999px) - 185px);
+  }
+  .home-left h1:hover .home-name-v::after,
+  .home-left h1:hover .home-name-a::after { opacity: 1; }
 }
 
 .home-role {
