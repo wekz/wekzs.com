@@ -831,6 +831,9 @@ nav a, nav button { cursor: pointer; }
   vector-effect: non-scaling-stroke;
 }
 .tchart .tc-dot { filter: drop-shadow(0 0 6px currentColor); }
+/* Soft bloom under each line so the curves read as lit, not drawn. */
+.tchart .tc-line-vol { filter: drop-shadow(0 0 5px rgba(80, 250, 123, 0.4)); }
+.tchart .tc-line-cnt { filter: drop-shadow(0 0 5px rgba(189, 147, 249, 0.35)); }
 .tchart .tc-hit { fill: transparent; cursor: crosshair; }
 
 /* Hover elements glide between months; hidden until a point is hovered.

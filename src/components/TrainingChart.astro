@@ -6,17 +6,30 @@
 import { getHevyData } from '@/lib/hevy';
 
 const MONTHS = 12;
-const { monthlyVolume: buckets } = await getHevyData(MONTHS);
+const { monthlyVolume: all } = await getHevyData(MONTHS);
+
+// Show only months that actually say something: leading months from before the
+// first workout are flat zeros (dead half-chart), and the in-progress month is
+// always a cliff down to a partial total. Fall back to the raw window if that
+// would leave too few points to draw a curve.
+const now = new Date();
+const firstReal = all.findIndex(b => b.count > 0);
+const trimmed = all
+  .slice(Math.max(0, firstReal))
+  .filter(b => !(b.year === now.getFullYear() && b.month === now.getMonth()));
+const buckets = trimmed.length >= 3 ? trimmed : all;
 
 // ── Viewbox geometry (unitless; SVG scales to container width) ──
-const VB = { w: 800, h: 260, padX: 8, padTop: 24, padBottom: 40 };
+// padX has to clear half an x-label, or the first/last month gets clipped.
+const VB = { w: 800, h: 260, padX: 28, padTop: 28, padBottom: 40 };
 const plotH = VB.h - VB.padTop - VB.padBottom;
 const baseY = VB.h - VB.padBottom;
-const stepX = (VB.w - VB.padX * 2) / (MONTHS - 1);
+const stepX = (VB.w - VB.padX * 2) / (buckets.length - 1);
 const pillTop = VB.h - 24; // crosshair ends where the x-label pill begins
 
-const maxVolume = Math.max(...buckets.map(b => b.volume), 1);
-const maxCount  = Math.max(...buckets.map(b => b.count), 1);
+// 8% headroom so the peak month doesn't sit flush against the top edge.
+const maxVolume = Math.max(...buckets.map(b => b.volume), 1) * 1.08;
+const maxCount  = Math.max(...buckets.map(b => b.count), 1) * 1.08;
 
 // One point per month, with a y-coordinate for each series.
 const points = buckets.map((b, i) => ({
@@ -58,11 +71,13 @@ const uid = 'tc-' + Math.random().toString(36).slice(2, 8);
     <svg viewBox={`0 0 ${VB.w} ${VB.h}`} role="img" aria-label="Monthly training volume and workout count">
       <defs>
         <linearGradient id={`${uid}-vol`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%"   stop-color="var(--dracula-green)"  stop-opacity="0.35" />
+          <stop offset="0%"   stop-color="var(--dracula-green)"  stop-opacity="0.45" />
+          <stop offset="55%"  stop-color="var(--dracula-green)"  stop-opacity="0.12" />
           <stop offset="100%" stop-color="var(--dracula-green)"  stop-opacity="0" />
         </linearGradient>
         <linearGradient id={`${uid}-cnt`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%"   stop-color="var(--dracula-purple)" stop-opacity="0.28" />
+          <stop offset="0%"   stop-color="var(--dracula-purple)" stop-opacity="0.34" />
+          <stop offset="55%"  stop-color="var(--dracula-purple)" stop-opacity="0.09" />
           <stop offset="100%" stop-color="var(--dracula-purple)" stop-opacity="0" />
         </linearGradient>
         {/* Crosshair fades out toward the top, Vercel-analytics style */}
@@ -193,9 +208,14 @@ const uid = 'tc-' + Math.random().toString(36).slice(2, 8);
       els.vol.textContent  = `${hit.dataset.volume} kg`;
       els.cnt.textContent  = hit.dataset.count ?? '';
 
-      // Pin tooltip near the crosshair, flipping side past the midpoint.
-      const px = (x / VB_W) * rect.width;
-      const py = (Math.min(volY, cntY) / VB_H) * rect.height;
+      // Pin tooltip near the crosshair, flipping side past the midpoint and
+      // clamping vertically so a peak month doesn't push it off the top.
+      const px   = (x / VB_W) * rect.width;
+      const half = tip!.offsetHeight / 2;
+      const py   = Math.min(
+        Math.max((Math.min(volY, cntY) / VB_H) * rect.height, half),
+        rect.height - half,
+      );
       tip!.style.left      = `${px}px`;
       tip!.style.top       = `${py}px`;
       tip!.style.transform = x > VB_W / 2
