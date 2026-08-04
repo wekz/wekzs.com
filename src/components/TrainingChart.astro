@@ -1,46 +1,80 @@
 ---
-// Dual-area training chart: monthly lifting volume (green) overlaid with
-// workout count (purple). Data comes from the Hevy API at build time.
-// Hovering glides a crosshair + label pill to the nearest month; the whole
-// chart draws itself in when scrolled into view.
+// Composed training chart: weekly lifting volume as columns, with a 4-week
+// trailing average drawn over them as a line + area. One time axis, one Y
+// scale — both marks are kilograms, so they are directly comparable. Workout
+// count lives in the tooltip rather than as a second series: counts and
+// kilograms share no scale, and forcing them into one frame invents a
+// relationship that isn't in the data.
 import { getHevyData } from '@/lib/hevy';
 
-const MONTHS = 12;
-const { monthlyVolume: all } = await getHevyData(MONTHS);
+const WEEKS = 44;
+const { weekly: all } = await getHevyData(WEEKS);
 
-// Show only months that actually say something: leading months from before the
-// first workout are flat zeros (dead half-chart), and the in-progress month is
-// always a cliff down to a partial total. Fall back to the raw window if that
-// would leave too few points to draw a curve.
-const now = new Date();
+// Drop the weeks before the first workout (dead flat run-in) and the current
+// in-progress week (always a partial total). Fall back to the raw window if
+// that would leave too little to draw.
+const thisMonday = (() => {
+  const m = new Date();
+  m.setHours(0, 0, 0, 0);
+  m.setDate(m.getDate() - ((m.getDay() + 6) % 7));
+  return `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}-${String(m.getDate()).padStart(2, '0')}`;
+})();
 const firstReal = all.findIndex(b => b.count > 0);
-const trimmed = all
-  .slice(Math.max(0, firstReal))
-  .filter(b => !(b.year === now.getFullYear() && b.month === now.getMonth()));
-const buckets = trimmed.length >= 3 ? trimmed : all;
+const trimmed = all.slice(Math.max(0, firstReal)).filter(b => b.start !== thisMonday);
+const weeks = trimmed.length >= 6 ? trimmed : all;
+
+// 4-week trailing average of the same measure — smooths the week-to-week noise
+// without leaving the kilogram scale.
+const WINDOW = 4;
+const trend = weeks.map((_, i) => {
+  const from = Math.max(0, i - WINDOW + 1);
+  const win  = weeks.slice(from, i + 1);
+  return win.reduce((s, b) => s + b.volume, 0) / win.length;
+});
 
 // ── Viewbox geometry (unitless; SVG scales to container width) ──
-// padX has to clear half an x-label, or the first/last month gets clipped.
-const VB = { w: 800, h: 260, padX: 28, padTop: 28, padBottom: 40 };
-const plotH = VB.h - VB.padTop - VB.padBottom;
-const baseY = VB.h - VB.padBottom;
-const stepX = (VB.w - VB.padX * 2) / (buckets.length - 1);
-const pillTop = VB.h - 24; // crosshair ends where the x-label pill begins
+const VB = { w: 800, h: 288, padX: 6 };
+const titleY = 16;
+const top    = 44;
+const base   = 248;
+const labelY = 274;
+const plotH  = base - top;
 
-// 8% headroom so the peak month doesn't sit flush against the top edge.
-const maxVolume = Math.max(...buckets.map(b => b.volume), 1) * 1.08;
-const maxCount  = Math.max(...buckets.map(b => b.count), 1) * 1.08;
+const slot = (VB.w - VB.padX * 2) / weeks.length;
+const barW = slot * 0.76; // the rest of the slot stays as air
 
-// One point per month, with a y-coordinate for each series.
-const points = buckets.map((b, i) => ({
-  x:      VB.padX + i * stepX,
-  volY:   VB.padTop + plotH * (1 - b.volume / maxVolume),
-  cntY:   VB.padTop + plotH * (1 - b.count / maxCount),
-  label:  b.label,
-  year:   b.year,
-  volume: Math.round(b.volume).toLocaleString(),
-  count:  b.count,
-}));
+const maxY = Math.max(...weeks.map(b => b.volume), ...trend, 1) * 1.1;
+const yOf  = (v: number) => top + plotH * (1 - v / maxY);
+
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const fmtRange = (startISO: string) => {
+  const [y, m, d] = startISO.split('-').map(Number);
+  const a = new Date(y, m - 1, d);
+  const b = new Date(y, m - 1, d + 6);
+  return a.getMonth() === b.getMonth()
+    ? `${MON[a.getMonth()]} ${a.getDate()}–${b.getDate()}`
+    : `${MON[a.getMonth()]} ${a.getDate()} – ${MON[b.getMonth()]} ${b.getDate()}`;
+};
+
+const points = weeks.map((b, i) => {
+  const [, m] = b.start.split('-').map(Number);
+  const prevMonth = i > 0 ? Number(weeks[i - 1].start.split('-')[1]) : null;
+  const h = Math.max(plotH * (b.volume / maxY), b.volume > 0 ? 2 : 0);
+  return {
+    cx:      VB.padX + i * slot + slot / 2,
+    barX:    VB.padX + i * slot + (slot - barW) / 2,
+    barY:    base - h,
+    barH:    h,
+    trendY:  yOf(trend[i]),
+    // Label the first week that lands in a new month; that's the x-axis.
+    tick:    prevMonth !== m ? MON[m - 1] : null,
+    range:   fmtRange(b.start),
+    short:   `${MON[m - 1]} ${Number(b.start.split('-')[2])}`,
+    volume:  Math.round(b.volume).toLocaleString(),
+    avg:     Math.round(trend[i]).toLocaleString(),
+    count:   b.count,
+  };
+});
 
 // Catmull-Rom -> cubic Bézier, for a smooth line through every point.
 function smoothPath(coords: { x: number; y: number }[]): string {
@@ -56,103 +90,108 @@ function smoothPath(coords: { x: number; y: number }[]): string {
   return d;
 }
 
-// Close a line path down to the baseline to make a fillable area.
-const toArea = (line: string) =>
-  `${line} L${points.at(-1)!.x.toFixed(1)},${baseY} L${points[0].x.toFixed(1)},${baseY} Z`;
+// Column with a 4px rounded data-end, square where it meets the baseline.
+function barPath(x: number, y: number, w: number, h: number, r = 4): string {
+  const rr = Math.min(r, h, w / 2);
+  return `M${x},${y + h} L${x},${y + rr} Q${x},${y} ${x + rr},${y}`
+       + ` L${x + w - rr},${y} Q${x + w},${y} ${x + w},${y + rr} L${x + w},${y + h} Z`;
+}
 
-const volLine = smoothPath(points.map(p => ({ x: p.x, y: p.volY })));
-const cntLine = smoothPath(points.map(p => ({ x: p.x, y: p.cntY })));
+const trendLine = smoothPath(points.map(p => ({ x: p.cx, y: p.trendY })));
+const trendArea = `${trendLine} L${points.at(-1)!.cx.toFixed(1)},${base} L${points[0].cx.toFixed(1)},${base} Z`;
 
+const latest = points.at(-1)!;
 const uid = 'tc-' + Math.random().toString(36).slice(2, 8);
 ---
 
-<div class="training-card">
-  <figure class="tchart">
-    <svg viewBox={`0 0 ${VB.w} ${VB.h}`} role="img" aria-label="Monthly training volume and workout count">
-      <defs>
-        <linearGradient id={`${uid}-vol`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%"   stop-color="var(--dracula-green)"  stop-opacity="0.45" />
-          <stop offset="55%"  stop-color="var(--dracula-green)"  stop-opacity="0.12" />
-          <stop offset="100%" stop-color="var(--dracula-green)"  stop-opacity="0" />
-        </linearGradient>
-        <linearGradient id={`${uid}-cnt`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%"   stop-color="var(--dracula-purple)" stop-opacity="0.34" />
-          <stop offset="55%"  stop-color="var(--dracula-purple)" stop-opacity="0.09" />
-          <stop offset="100%" stop-color="var(--dracula-purple)" stop-opacity="0" />
-        </linearGradient>
-        {/* Crosshair fades out toward the top, Vercel-analytics style */}
-        <linearGradient id={`${uid}-cross`} x1="0" y1={VB.padTop} x2="0" y2={pillTop} gradientUnits="userSpaceOnUse">
-          <stop offset="0%"   stop-color="var(--text)" stop-opacity="0" />
-          <stop offset="100%" stop-color="var(--text)" stop-opacity="0.55" />
-        </linearGradient>
-        <pattern id={`${uid}-dots`} width="22" height="22" patternUnits="userSpaceOnUse">
-          <circle class="tc-grid-dot" cx="1.5" cy="1.5" r="1.2" />
-        </pattern>
-      </defs>
+<figure class="tchart">
+  <figcaption class="tc-head">
+    <span class="tc-head-label">Weekly volume</span>
+    <span class="tc-head-legend">
+      <span class="tc-key tc-key-bar"></span>per week
+      <span class="tc-key tc-key-line"></span>4-week avg
+    </span>
+  </figcaption>
 
-      {/* Dot-grid backdrop */}
-      <rect class="tc-grid" x={VB.padX} y={VB.padTop} width={VB.w - VB.padX * 2} height={plotH} fill={`url(#${uid}-dots)`} />
+  <svg viewBox={`0 0 ${VB.w} ${VB.h}`} role="img"
+    aria-label={`Weekly lifting volume over ${weeks.length} weeks, with a four-week trailing average, currently ${latest.avg} kilograms`}>
+    {/* Horizontal guide that snaps to the hovered week's average */}
+    <line class="tc-guide tc-mv" x1={VB.padX} y1="0" x2={VB.w - VB.padX} y2="0" />
 
-      {/* Area fills */}
-      <path class="tc-area" d={toArea(cntLine)} fill={`url(#${uid}-cnt)`} />
-      <path class="tc-area" d={toArea(volLine)} fill={`url(#${uid}-vol)`} />
+    {/* Line and wash are revealed together by one left-to-right wipe. Animating
+        them separately (dash-offset on the line, opacity on the fill) left a
+        window where the wash covered the full width while the line had only
+        reached halfway. */}
+    <defs>
+      <clipPath id={`${uid}-wipe`}>
+        <rect class="tc-wipe" x="0" y="0" width={VB.w} height={VB.h} />
+      </clipPath>
+    </defs>
 
-      {/* Smooth lines (pathLength lets CSS draw them in with a dash trick) */}
-      <path class="tc-line tc-line-cnt" d={cntLine} pathLength="100" fill="none" stroke="var(--dracula-purple)"
-        stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
-      <path class="tc-line tc-line-vol" d={volLine} pathLength="100" fill="none" stroke="var(--dracula-green)"
-        stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+    {/* The trend's wash sits behind the columns — painted over them it tints
+        every bar green and the two hues stop reading as separate marks.
+        Flat fill on purpose: any vertical gradient ties the wash's strength to
+        how high the curve happens to sit, so a rising trend fades out over its
+        own early months. Flat is the only fill that reads the same at both ends. */}
+    <path class="tc-area" clip-path={`url(#${uid}-wipe)`} d={trendArea} />
 
-      {/* Crosshair + dots, revealed on hover; moved via CSS transform so they glide */}
-      <line class="tc-crosshair tc-mv" x1="0" y1={VB.padTop} x2="0" y2={pillTop} stroke={`url(#${uid}-cross)`} />
-      <circle class="tc-dot tc-dot-cnt tc-mv" r="4.5" fill="var(--dracula-purple)" stroke="var(--bg)" stroke-width="1.5" />
-      <circle class="tc-dot tc-dot-vol tc-mv" r="4.5" fill="var(--dracula-green)" stroke="var(--bg)" stroke-width="1.5" />
+    {/* Columns: one week of volume each */}
+    {points.map((p, i) => (
+      <path class="tc-bar" style={`--d:${i * 0.012}s`} d={barPath(p.barX, p.barY, barW, p.barH)} />
+    ))}
 
-      {/* Pill that highlights the hovered month label */}
-      <rect class="tc-xpill tc-mv" x="-21" y={pillTop} width="42" height="20" rx="10" />
+    {/* 4-week trailing average, same scale */}
+    <path class="tc-line" clip-path={`url(#${uid}-wipe)`} d={trendLine} fill="none" stroke="var(--chart-line)"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
 
-      {/* X-axis month labels, staggered in on reveal */}
-      {points.map((p, i) => (
-        <text class="tc-xlabel" x={p.x} y={VB.h - 10} text-anchor="middle" style={`--d:${0.5 + i * 0.045}s`}>{p.label}</text>
-      ))}
+    <line class="tc-baseline" x1={VB.padX} y1={base} x2={VB.w - VB.padX} y2={base} />
 
-      {/* Invisible hit zones, one per month */}
-      {points.map((p, i) => (
-        <rect class="tc-hit" x={p.x - stepX / 2} y="0" width={stepX} height={VB.h}
-          data-i={i} data-x={p.x} data-voly={p.volY} data-cnty={p.cntY}
-          data-label={`${p.label} ${p.year}`} data-volume={p.volume} data-count={p.count} />
-      ))}
-    </svg>
+    {/* Dot rides the trend line on hover; no vertical crosshair — the lit
+        column already marks the week. */}
+    <circle class="tc-dot tc-mv" r="4" fill="var(--chart-line)" stroke="var(--bg)" stroke-width="2" />
 
-    <div class="tc-tooltip" aria-hidden="true">
-      <div class="tc-tip-date"></div>
-      <div class="tc-tip-row">
-        <span class="tc-tip-dot" style="background:var(--dracula-green)"></span>
-        <span class="tc-tip-key">Volume</span>
-        <span class="tc-tip-vol"></span>
-      </div>
-      <div class="tc-tip-row">
-        <span class="tc-tip-dot" style="background:var(--dracula-purple)"></span>
-        <span class="tc-tip-key">Workouts</span>
-        <span class="tc-tip-cnt"></span>
-      </div>
+    {/* Pill naming the hovered week, sitting on the month ticks */}
+    <g class="tc-pill-g tc-mv">
+      <rect class="tc-xpill" x="-30" y={labelY - 13} width="60" height="19" rx="9.5" />
+      <text class="tc-pill-text" x="0" y={labelY} text-anchor="middle"></text>
+    </g>
+
+    {/* Month ticks, on the first week of each month */}
+    {points.map((p, i) => p.tick && (
+      <text class="tc-xlabel" x={p.cx} y={labelY} text-anchor="middle" style={`--d:${0.4 + i * 0.02}s`}>{p.tick}</text>
+    ))}
+
+    {/* Invisible hit zones, one per week */}
+    {points.map((p, i) => (
+      <rect class="tc-hit" x={VB.padX + i * slot} y="0" width={slot} height={VB.h}
+        data-i={i} data-cx={p.cx} data-trendy={p.trendY} data-barx={p.barX} data-barw={barW}
+        data-range={p.range} data-short={p.short} data-volume={p.volume} data-avg={p.avg} data-count={p.count} />
+    ))}
+  </svg>
+
+  <div class="tc-tooltip" aria-hidden="true">
+    <div class="tc-tip-date"></div>
+    <div class="tc-tip-row">
+      <span class="tc-tip-dot"></span>
+      <span class="tc-tip-key">Volume</span>
+      <span class="tc-tip-val tc-tip-vol"></span>
     </div>
-  </figure>
-
-  <div class="tc-legend">
-    <span class="tc-legend-item">
-      <span class="tc-legend-dot" style="background:var(--dracula-green)"></span>
-      Monthly Volume (kg)
-    </span>
-    <span class="tc-legend-item">
-      <span class="tc-legend-dot" style="background:var(--dracula-purple)"></span>
-      Workouts / month
-    </span>
+    <div class="tc-tip-row">
+      <span class="tc-tip-dot tc-tip-dot-avg"></span>
+      <span class="tc-tip-key">4-week avg</span>
+      <span class="tc-tip-val tc-tip-avg"></span>
+    </div>
+    <div class="tc-tip-row">
+      <span class="tc-tip-dot tc-tip-dot-none"></span>
+      <span class="tc-tip-key">Workouts</span>
+      <span class="tc-tip-val tc-tip-cnt"></span>
+    </div>
   </div>
-</div>
+</figure>
 
 <script>
-  const VB_W = 800, VB_H = 260;
+  // Keep in step with the geometry constants in the frontmatter above.
+  const VB_W = 800, VB_H = 288, PLOT_TOP = 44;
 
   function initTrainingChart() {
     const fig = document.querySelector<HTMLElement>('.tchart');
@@ -160,17 +199,18 @@ const uid = 'tc-' + Math.random().toString(36).slice(2, 8);
     const tip = fig?.querySelector<HTMLElement>('.tc-tooltip');
     if (!fig || !svg || !tip) return;
 
-    const cross  = svg.querySelector<SVGLineElement>('.tc-crosshair')!;
-    const pill   = svg.querySelector<SVGRectElement>('.tc-xpill')!;
-    const dotVol = svg.querySelector<SVGCircleElement>('.tc-dot-vol')!;
-    const dotCnt = svg.querySelector<SVGCircleElement>('.tc-dot-cnt')!;
-    const labels = svg.querySelectorAll<SVGTextElement>('.tc-xlabel');
+    const guide  = svg.querySelector<SVGLineElement>('.tc-guide')!;
+    const pill   = svg.querySelector<SVGGElement>('.tc-pill-g')!;
+    const pillTx = svg.querySelector<SVGTextElement>('.tc-pill-text')!;
+    const dot    = svg.querySelector<SVGCircleElement>('.tc-dot')!;
+    const bars   = svg.querySelectorAll<SVGPathElement>('.tc-bar');
     const els = {
       date: tip.querySelector<HTMLElement>('.tc-tip-date')!,
       vol:  tip.querySelector<HTMLElement>('.tc-tip-vol')!,
+      avg:  tip.querySelector<HTMLElement>('.tc-tip-avg')!,
       cnt:  tip.querySelector<HTMLElement>('.tc-tip-cnt')!,
     };
-    let activeLabel: SVGTextElement | null = null;
+    let activeBar: SVGPathElement | null = null;
 
     // Draw-in reveal when the chart scrolls into view.
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -180,7 +220,7 @@ const uid = 'tc-' + Math.random().toString(36).slice(2, 8);
           fig!.classList.add('tc-in');
           obs.disconnect();
         }
-      }, { threshold: 0.3 }).observe(fig);
+      }, { threshold: 0.25 }).observe(fig);
     }
 
     function showPoint(hit: HTMLElement) {
@@ -190,37 +230,36 @@ const uid = 'tc-' + Math.random().toString(36).slice(2, 8);
         requestAnimationFrame(() => requestAnimationFrame(() => fig!.classList.remove('tc-snap')));
       }
 
-      const rect = svg!.getBoundingClientRect();
-      const x    = +hit.dataset.x!;
-      const volY = +hit.dataset.voly!;
-      const cntY = +hit.dataset.cnty!;
+      const rect   = svg!.getBoundingClientRect();
+      const i      = +hit.dataset.i!;
+      const cx     = +hit.dataset.cx!;
+      const trendY = +hit.dataset.trendy!;
 
-      cross.style.transform  = `translateX(${x}px)`;
-      pill.style.transform   = `translateX(${x}px)`;
-      dotVol.style.transform = `translate(${x}px, ${volY}px)`;
-      dotCnt.style.transform = `translate(${x}px, ${cntY}px)`;
+      guide.style.transform = `translateY(${trendY}px)`;
+      dot.style.transform   = `translate(${cx}px, ${trendY}px)`;
+      pill.style.transform  = `translateX(${cx}px)`;
+      pillTx.textContent    = hit.dataset.short ?? '';
 
-      activeLabel?.classList.remove('tc-on');
-      activeLabel = labels[+hit.dataset.i!] ?? null;
-      activeLabel?.classList.add('tc-on');
+      activeBar?.classList.remove('tc-on');
+      activeBar = bars[i] ?? null;
+      activeBar?.classList.add('tc-on');
 
-      els.date.textContent = hit.dataset.label ?? '';
+      els.date.textContent = hit.dataset.range ?? '';
       els.vol.textContent  = `${hit.dataset.volume} kg`;
+      els.avg.textContent  = `${hit.dataset.avg} kg`;
       els.cnt.textContent  = hit.dataset.count ?? '';
 
-      // Pin tooltip near the crosshair, flipping side past the midpoint and
-      // clamping vertically so a peak month doesn't push it off the top.
-      const px   = (x / VB_W) * rect.width;
+      // Pin the tooltip beside the trend point, flipping side past the
+      // midpoint and clamping into the plot so it never covers the header.
+      const px  = (cx / VB_W) * rect.width;
       const half = tip!.offsetHeight / 2;
-      const py   = Math.min(
-        Math.max((Math.min(volY, cntY) / VB_H) * rect.height, half),
-        rect.height - half,
-      );
+      const lim  = (PLOT_TOP / VB_H) * rect.height + half;
+      const py   = Math.min(Math.max((trendY / VB_H) * rect.height, lim), rect.height - half);
       tip!.style.left      = `${px}px`;
       tip!.style.top       = `${py}px`;
-      tip!.style.transform = x > VB_W / 2
-        ? 'translate(calc(-100% - 14px), -50%)'
-        : 'translate(14px, -50%)';
+      tip!.style.transform = cx > VB_W / 2
+        ? 'translate(calc(-100% - 16px), -50%)'
+        : 'translate(16px, -50%)';
 
       fig!.classList.add('tc-active');
     }
@@ -230,8 +269,8 @@ const uid = 'tc-' + Math.random().toString(36).slice(2, 8);
     );
     svg.addEventListener('mouseleave', () => {
       fig.classList.remove('tc-active');
-      activeLabel?.classList.remove('tc-on');
-      activeLabel = null;
+      activeBar?.classList.remove('tc-on');
+      activeBar = null;
     });
   }
 

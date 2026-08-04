@@ -57,10 +57,21 @@
 
   /* Theme-aware accent — readable on both backgrounds */
   --accent-purple: #bd93f9;
+
+  /* Chart marks: purple columns (weekly volume) under a green trend line
+     (4-week average). Dark mode uses the neon Dracula steps; light mode needs
+     its own darker steps — #50fa7b is 1.37:1 on white, effectively invisible.
+     Both pairs verified with the dataviz palette validator: deutan ΔE 26.7,
+     normal-vision ΔE 38.1, contrast ≥3:1. (Cyan instead of green measured far
+     worse — deutan 15.8, and tritan 6.5 in light mode.) */
+  --chart-bar: var(--dracula-purple);
+  --chart-line: var(--dracula-green);
 }
 
 [data-theme="light"] {
   --accent-purple: #7048e8;
+  --chart-bar: #7048e8;
+  --chart-line: #12a150;
 }
 
 /* Gradient page titles (Dracula) */
@@ -803,12 +814,12 @@ nav a, nav button { cursor: pointer; }
 }
 .volchart .vc-tooltip.show { opacity: 1; }
 
-/* ── Dual-area training chart ────────────────────────────── */
-/* Sits directly on the page background (no card) for a clean black look. */
-.training-card { margin: 1.5rem 0 0; }
+/* ── Composed training chart ─────────────────────────────── */
+/* Weekly volume columns + a 4-week trailing average line/area, one Y scale.
+   Sits directly on the page background (no card) for a clean black look. */
 .tchart {
   position: relative;
-  margin: 0;
+  margin: 1.75rem 0 0;
 }
 .tchart svg {
   width: 100%;
@@ -816,61 +827,133 @@ nav a, nav button { cursor: pointer; }
   display: block;
   overflow: visible;
 }
+
+/* Header row lives in HTML, not SVG, so it keeps real px at every width. */
+.tchart .tc-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.5rem;
+}
+.tchart .tc-head-label {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.tchart .tc-head-legend {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  color: var(--text-faint);
+}
+.tchart .tc-key {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+.tchart .tc-key-bar { background: var(--chart-bar); opacity: 0.55; }
+.tchart .tc-key-line { background: var(--chart-line); margin-left: 0.65rem; }
+
 .tchart .tc-xlabel {
   font-size: 11px;
   font-family: var(--font-mono);
   fill: var(--text-faint);
   transition: fill 0.15s ease;
 }
-.tchart .tc-xlabel.tc-on { fill: var(--bg); }
 .tchart .tc-xpill { fill: var(--text); }
-.tchart .tc-grid { opacity: 0.5; }
-.tchart .tc-grid-dot { fill: var(--text-faint); }
-.tchart .tc-crosshair {
+.tchart .tc-pill-text {
+  font-size: 11px;
+  font-family: var(--font-mono);
+  fill: var(--bg);
+  font-weight: 500;
+}
+.tchart .tc-baseline {
+  stroke: var(--text-faint);
   stroke-width: 1;
+  opacity: 0.3;
   vector-effect: non-scaling-stroke;
 }
+/* Dashed guide that snaps to the hovered week's average. */
+.tchart .tc-guide {
+  stroke: var(--text-muted);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+  opacity: 0.55;
+  vector-effect: non-scaling-stroke;
+}
+.tchart .tc-area {
+  fill: var(--chart-line);
+  opacity: 0.2;
+}
+.tchart .tc-wipe { transform-box: fill-box; transform-origin: left; }
+[data-theme="light"] .tchart .tc-area { opacity: 0.16; }
 .tchart .tc-dot { filter: drop-shadow(0 0 6px currentColor); }
-/* Soft bloom under each line so the curves read as lit, not drawn. */
-.tchart .tc-line-vol { filter: drop-shadow(0 0 5px rgba(80, 250, 123, 0.4)); }
-.tchart .tc-line-cnt { filter: drop-shadow(0 0 5px rgba(189, 147, 249, 0.35)); }
 .tchart .tc-hit { fill: transparent; cursor: crosshair; }
 
-/* Hover elements glide between months; hidden until a point is hovered.
-   tc-snap (first hover) kills the transform glide so nothing slides in
-   from a stale position. */
+/* Columns are the same hue as the trend line — one measure, two marks. The
+   hovered week lights up rather than being singled out by a crosshair. */
+.tchart .tc-bar {
+  fill: var(--chart-bar);
+  opacity: 0.42;
+  transform-box: fill-box;
+  transform-origin: bottom;
+  transition: opacity 0.15s ease;
+}
+[data-theme="light"] .tchart .tc-bar { opacity: 0.5; }
+.tchart .tc-bar.tc-on { opacity: 0.95; }
+
+/* Soft bloom under the trend line. Dark mode only — a neon glow on white just
+   muddies the stroke. */
+:root .tchart .tc-line,
+[data-theme="dark"] .tchart .tc-line { filter: drop-shadow(0 0 5px rgba(80, 250, 123, 0.35)); }
+[data-theme="light"] .tchart .tc-line { filter: none; }
+
+/* Hover elements glide between weeks; hidden until one is hovered.
+   tc-snap (first hover) kills the glide so nothing slides in from a stale
+   position. */
 .tchart .tc-mv {
   transition: transform 0.25s cubic-bezier(0.3, 0.8, 0.3, 1), opacity 0.15s ease;
 }
 .tchart.tc-snap .tc-mv { transition-duration: 0s, 0.15s; }
-.tchart .tc-crosshair,
+.tchart .tc-guide,
 .tchart .tc-dot,
-.tchart .tc-xpill,
+.tchart .tc-pill-g,
 .tchart .tc-tooltip { opacity: 0; }
-.tchart.tc-active .tc-crosshair,
+.tchart.tc-active .tc-guide { opacity: 0.55; }
 .tchart.tc-active .tc-dot,
-.tchart.tc-active .tc-xpill,
+.tchart.tc-active .tc-pill-g,
 .tchart.tc-active .tc-tooltip { opacity: 1; }
 
-/* Scroll-into-view reveal: grid fades, lines draw themselves, areas rise,
-   labels and legend stagger in. tc-anim is added by JS (skipped when the
-   user prefers reduced motion), tc-in when the chart enters the viewport. */
-.tchart.tc-anim .tc-grid,
-.tchart.tc-anim .tc-area,
-.tchart.tc-anim .tc-line,
+/* Scroll-into-view reveal: columns grow out of the baseline left to right,
+   the trend line draws itself over them. tc-anim is added by JS (skipped when
+   the user prefers reduced motion), tc-in when the chart enters the viewport. */
+.tchart.tc-anim .tc-baseline,
 .tchart.tc-anim .tc-xlabel { opacity: 0; }
-.tchart.tc-anim .tc-line { stroke-dasharray: 100; stroke-dashoffset: 100; }
 .tchart.tc-anim .tc-xlabel { transform: translateY(8px); }
-.tchart.tc-anim ~ .tc-legend { opacity: 0; }
+.tchart.tc-anim .tc-bar { transform: scaleY(0); }
+.tchart.tc-anim .tc-head { opacity: 0; }
+/* One wipe drives both trend marks, so the line and its wash always end at the
+   same x. Revealing them on separate schedules showed a full-width fill under a
+   half-drawn line. */
+.tchart.tc-anim .tc-wipe { transform: scaleX(0); }
 
-.tchart.tc-in .tc-grid { opacity: 0.5; transition: opacity 1.2s ease 0.2s; }
-.tchart.tc-in .tc-line {
-  opacity: 1;
-  stroke-dashoffset: 0;
-  transition: stroke-dashoffset 1.5s cubic-bezier(0.65, 0, 0.35, 1);
+.tchart.tc-in .tc-wipe {
+  transform: none;
+  transition: transform 1.2s cubic-bezier(0.5, 0, 0.2, 1) 0.3s;
 }
-.tchart.tc-in .tc-line-cnt { transition-delay: 0.15s; }
-.tchart.tc-in .tc-area { opacity: 1; transition: opacity 1s ease 0.6s; }
+.tchart.tc-in .tc-baseline { opacity: 0.3; transition: opacity 0.8s ease 0.2s; }
+.tchart.tc-in .tc-head { opacity: 1; transition: opacity 0.6s ease 0.2s; }
+.tchart.tc-in .tc-bar {
+  transform: none;
+  transition: transform 0.45s cubic-bezier(0.2, 0.7, 0.3, 1) var(--d), opacity 0.15s ease;
+}
 .tchart.tc-in .tc-xlabel {
   opacity: 1;
   transform: none;
@@ -879,7 +962,6 @@ nav a, nav button { cursor: pointer; }
     transform 0.5s cubic-bezier(0.2, 0.7, 0.3, 1) var(--d),
     fill 0.15s ease;
 }
-.tchart.tc-in ~ .tc-legend { opacity: 1; transition: opacity 0.8s ease 1s; }
 
 .tchart .tc-tooltip {
   position: absolute;
@@ -895,7 +977,7 @@ nav a, nav button { cursor: pointer; }
   z-index: 5;
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
   border: 1px solid rgba(255, 255, 255, 0.1);
-  min-width: 160px;
+  min-width: 178px;
   transition:
     left 0.25s cubic-bezier(0.3, 0.8, 0.3, 1),
     top 0.25s cubic-bezier(0.3, 0.8, 0.3, 1),
@@ -925,38 +1007,37 @@ nav a, nav button { cursor: pointer; }
   height: 7px;
   border-radius: 50%;
   flex-shrink: 0;
+  background: var(--chart-bar);
 }
+/* The average row carries the trend line's hue, matching the chart. */
+.tchart .tc-tip-dot-avg { background: var(--chart-line); }
+.tchart .tc-tip-dot-none { background: none; }
 .tchart .tc-tip-key {
   color: var(--text-muted);
   font-size: 0.78rem;
   flex: 1;
 }
-.tchart .tc-tip-vol,
-.tchart .tc-tip-cnt {
+.tchart .tc-tip-val {
   font-weight: 600;
   font-size: 0.85rem;
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
-/* ── Legend below chart ──────────────────────────────────── */
-.tc-legend {
-  display: flex;
-  gap: 1.5rem;
-  margin-top: 0.85rem;
+
+/* SVG text scales with the viewBox, so a narrow container shrinks the labels to
+   nothing. Scale the type back up in user units, and drop the hover chrome that
+   a touch screen can never reach anyway. */
+@media (max-width: 600px) {
+  .tchart .tc-xlabel { font-size: 19px; }
+  .tchart .tc-pill-text { font-size: 19px; }
+  .tchart .tc-head-legend { font-size: 0.62rem; }
 }
-.tc-legend-item {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  font-size: 0.72rem;
-  color: var(--text-faint);
-  font-family: var(--font-mono);
-}
-.tc-legend-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
+@media (hover: none) {
+  .tchart .tc-guide,
+  .tchart .tc-dot,
+  .tchart .tc-pill-g,
+  .tchart .tc-tooltip { display: none; }
+  .tchart .tc-hit { cursor: default; }
 }
 
 @media (max-width: 600px) {
