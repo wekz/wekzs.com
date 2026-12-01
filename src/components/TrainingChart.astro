@@ -1,10 +1,9 @@
 ---
 // Composed training chart: weekly lifting volume as columns, with a 4-week
 // trailing average drawn over them as a line + area. One time axis, one Y
-// scale — both marks are kilograms, so they are directly comparable. Workout
+// scale - both marks are kilograms, so they are directly comparable. Workout
 // count lives in the tooltip rather than as a second series: counts and
-// kilograms share no scale, and forcing them into one frame invents a
-// relationship that isn't in the data.
+// kilograms share no scale.
 import { getHevyData } from '@/lib/hevy';
 
 const WEEKS = 44;
@@ -23,28 +22,41 @@ const firstReal = all.findIndex(b => b.count > 0);
 const trimmed = all.slice(Math.max(0, firstReal)).filter(b => b.start !== thisMonday);
 const weeks = trimmed.length >= 6 ? trimmed : all;
 
-// 4-week trailing average of the same measure — smooths the week-to-week noise
-// without leaving the kilogram scale.
 const WINDOW = 4;
 const trend = weeks.map((_, i) => {
-  const from = Math.max(0, i - WINDOW + 1);
-  const win  = weeks.slice(from, i + 1);
+  const win = weeks.slice(Math.max(0, i - WINDOW + 1), i + 1);
   return win.reduce((s, b) => s + b.volume, 0) / win.length;
 });
 
-// ── Viewbox geometry (unitless; SVG scales to container width) ──
-const VB = { w: 800, h: 288, padX: 6 };
-const titleY = 16;
-const top    = 44;
-const base   = 248;
-const labelY = 274;
-const plotH  = base - top;
+// Headline: the current average against the one a full window earlier.
+const now   = trend.at(-1)!;
+const then  = trend.at(-1 - WINDOW) ?? trend[0];
+const delta = then > 0 ? ((now - then) / then) * 100 : 0;
+const kg    = (v: number) => Math.round(v).toLocaleString('en-US');
 
-const slot = (VB.w - VB.padX * 2) / weeks.length;
-const barW = slot * 0.76; // the rest of the slot stays as air
+// ── Viewbox geometry (unitless; SVG scales to container width).
+// The script below reads these back from data attributes on the <svg>. ──
+const VB    = { w: 800, h: 276 };
+const padL  = 48;   // room for the Y labels
+const padR  = 4;
+const top   = 12;
+const base  = 236;
+const labelY = 262;
+const plotH = base - top;
 
-const maxY = Math.max(...weeks.map(b => b.volume), ...trend, 1) * 1.1;
-const yOf  = (v: number) => top + plotH * (1 - v / maxY);
+const slot = (VB.w - padL - padR) / weeks.length;
+const barW = slot * 0.62;
+
+// Round the scale up to a "nice" step so the gridlines land on whole tonnes.
+const rawMax = Math.max(...weeks.map(b => b.volume), ...trend, 1);
+const step = (() => {
+  const s = rawMax / 3, p = 10 ** Math.floor(Math.log10(s)), n = s / p;
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p;
+})();
+const maxY  = Math.ceil((rawMax * 1.05) / step) * step;
+const yOf   = (v: number) => top + plotH * (1 - v / maxY);
+const grid  = Array.from({ length: Math.round(maxY / step) }, (_, i) => (i + 1) * step);
+const tonnes = (v: number) => `${+(v / 1000).toFixed(1)}t`;
 
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const fmtRange = (startISO: string) => {
@@ -52,27 +64,26 @@ const fmtRange = (startISO: string) => {
   const a = new Date(y, m - 1, d);
   const b = new Date(y, m - 1, d + 6);
   return a.getMonth() === b.getMonth()
-    ? `${MON[a.getMonth()]} ${a.getDate()}–${b.getDate()}`
-    : `${MON[a.getMonth()]} ${a.getDate()} – ${MON[b.getMonth()]} ${b.getDate()}`;
+    ? `${MON[a.getMonth()]} ${a.getDate()} - ${b.getDate()}`
+    : `${MON[a.getMonth()]} ${a.getDate()} - ${MON[b.getMonth()]} ${b.getDate()}`;
 };
 
 const points = weeks.map((b, i) => {
-  const [, m] = b.start.split('-').map(Number);
+  const [, m, d] = b.start.split('-').map(Number);
   const prevMonth = i > 0 ? Number(weeks[i - 1].start.split('-')[1]) : null;
   const h = Math.max(plotH * (b.volume / maxY), b.volume > 0 ? 2 : 0);
   return {
-    cx:      VB.padX + i * slot + slot / 2,
-    barX:    VB.padX + i * slot + (slot - barW) / 2,
-    barY:    base - h,
-    barH:    h,
-    trendY:  yOf(trend[i]),
-    // Label the first week that lands in a new month; that's the x-axis.
-    tick:    prevMonth !== m ? MON[m - 1] : null,
-    range:   fmtRange(b.start),
-    short:   `${MON[m - 1]} ${Number(b.start.split('-')[2])}`,
-    volume:  Math.round(b.volume).toLocaleString(),
-    avg:     Math.round(trend[i]).toLocaleString(),
-    count:   b.count,
+    cx:     padL + i * slot + slot / 2,
+    barX:   padL + i * slot + (slot - barW) / 2,
+    barY:   base - h,
+    barH:   h,
+    trendY: yOf(trend[i]),
+    tick:   prevMonth !== m ? MON[m - 1] : null,
+    range:  fmtRange(b.start),
+    short:  `${MON[m - 1]} ${d}`,
+    volume: kg(b.volume),
+    avg:    kg(trend[i]),
+    count:  b.count,
   };
 });
 
@@ -90,8 +101,8 @@ function smoothPath(coords: { x: number; y: number }[]): string {
   return d;
 }
 
-// Column with a 4px rounded data-end, square where it meets the baseline.
-function barPath(x: number, y: number, w: number, h: number, r = 4): string {
+// Column with a rounded data-end, square where it meets the baseline.
+function barPath(x: number, y: number, w: number, h: number, r = 3): string {
   const rr = Math.min(r, h, w / 2);
   return `M${x},${y + h} L${x},${y + rr} Q${x},${y} ${x + rr},${y}`
        + ` L${x + w - rr},${y} Q${x + w},${y} ${x + w},${y + rr} L${x + w},${y + h} Z`;
@@ -100,13 +111,20 @@ function barPath(x: number, y: number, w: number, h: number, r = 4): string {
 const trendLine = smoothPath(points.map(p => ({ x: p.cx, y: p.trendY })));
 const trendArea = `${trendLine} L${points.at(-1)!.cx.toFixed(1)},${base} L${points[0].cx.toFixed(1)},${base} Z`;
 
-const latest = points.at(-1)!;
 const uid = 'tc-' + Math.random().toString(36).slice(2, 8);
 ---
 
 <figure class="tchart">
   <figcaption class="tc-head">
-    <span class="tc-head-label">Weekly volume</span>
+    <div class="tc-stat">
+      <span class="tc-head-label">Weekly volume · 4-week avg</span>
+      <span class="tc-stat-row">
+        <span class="tc-stat-val">{kg(now)}<small>kg</small></span>
+        <span class={`tc-delta ${delta >= 0 ? 'tc-up' : 'tc-down'}`}>
+          {delta >= 0 ? '▲' : '▼'} {Math.abs(delta).toFixed(1)}%
+        </span>
+      </span>
+    </div>
     <span class="tc-head-legend">
       <span class="tc-key tc-key-bar"></span>per week
       <span class="tc-key tc-key-line"></span>4-week avg
@@ -114,59 +132,54 @@ const uid = 'tc-' + Math.random().toString(36).slice(2, 8);
   </figcaption>
 
   <svg viewBox={`0 0 ${VB.w} ${VB.h}`} role="img"
-    aria-label={`Weekly lifting volume over ${weeks.length} weeks, with a four-week trailing average, currently ${latest.avg} kilograms`}>
-    {/* Horizontal guide that snaps to the hovered week's average */}
-    <line class="tc-guide tc-mv" x1={VB.padX} y1="0" x2={VB.w - VB.padX} y2="0" />
-
-    {/* Line and wash are revealed together by one left-to-right wipe. Animating
-        them separately (dash-offset on the line, opacity on the fill) left a
-        window where the wash covered the full width while the line had only
-        reached halfway. */}
+    data-padl={padL} data-slot={slot} data-top={top}
+    aria-label={`Weekly lifting volume over ${weeks.length} weeks, with a four-week trailing average, currently ${kg(now)} kilograms`}>
     <defs>
+      {/* One left-to-right wipe reveals the line and its wash together. */}
       <clipPath id={`${uid}-wipe`}>
         <rect class="tc-wipe" x="0" y="0" width={VB.w} height={VB.h} />
       </clipPath>
+      {/* Each column fades toward the baseline, so the tops carry the data. */}
+      <linearGradient id={`${uid}-bar`} x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" class="tc-stop-top" />
+        <stop offset="1" class="tc-stop-bot" />
+      </linearGradient>
     </defs>
 
-    {/* The trend's wash sits behind the columns — painted over them it tints
-        every bar green and the two hues stop reading as separate marks.
-        Flat fill on purpose: any vertical gradient ties the wash's strength to
-        how high the curve happens to sit, so a rising trend fades out over its
-        own early months. Flat is the only fill that reads the same at both ends. */}
-    <path class="tc-area" clip-path={`url(#${uid}-wipe)`} d={trendArea} />
-
-    {/* Columns: one week of volume each */}
-    {points.map((p, i) => (
-      <path class="tc-bar" style={`--d:${i * 0.012}s`} d={barPath(p.barX, p.barY, barW, p.barH)} />
+    {grid.map(v => (
+      <g class="tc-grid">
+        <line x1={padL} y1={yOf(v)} x2={VB.w - padR} y2={yOf(v)} />
+        <text x={padL - 8} y={yOf(v) + 4} text-anchor="end">{tonnes(v)}</text>
+      </g>
     ))}
 
-    {/* 4-week trailing average, same scale */}
+    <path class="tc-area" clip-path={`url(#${uid}-wipe)`} d={trendArea} />
+
+    {points.map((p, i) => (
+      <path class="tc-bar" fill={`url(#${uid}-bar)`} style={`--d:${i * 0.012}s`}
+        d={barPath(p.barX, p.barY, barW, p.barH)}
+        data-cx={p.cx} data-trendy={p.trendY} data-range={p.range} data-short={p.short}
+        data-volume={p.volume} data-avg={p.avg} data-count={p.count} />
+    ))}
+
     <path class="tc-line" clip-path={`url(#${uid}-wipe)`} d={trendLine} fill="none" stroke="var(--chart-line)"
-      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+      stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
 
-    <line class="tc-baseline" x1={VB.padX} y1={base} x2={VB.w - VB.padX} y2={base} />
+    <line class="tc-baseline" x1={padL} y1={base} x2={VB.w - padR} y2={base} />
 
-    {/* Dot rides the trend line on hover; no vertical crosshair — the lit
-        column already marks the week. */}
-    <circle class="tc-dot tc-mv" r="4" fill="var(--chart-line)" stroke="var(--bg)" stroke-width="2" />
+    {/* Hover chrome: a vertical cursor through the week, a dot on the trend. */}
+    <line class="tc-cursor tc-mv" x1="0" y1={top} x2="0" y2={base} />
+    <circle class="tc-dot tc-mv" r="4.5" fill="var(--chart-line)" stroke="var(--bg)" stroke-width="2" />
 
-    {/* Pill naming the hovered week, sitting on the month ticks */}
-    <g class="tc-pill-g tc-mv">
-      <rect class="tc-xpill" x="-30" y={labelY - 13} width="60" height="19" rx="9.5" />
-      <text class="tc-pill-text" x="0" y={labelY} text-anchor="middle"></text>
-    </g>
-
-    {/* Month ticks, on the first week of each month */}
     {points.map((p, i) => p.tick && (
       <text class="tc-xlabel" x={p.cx} y={labelY} text-anchor="middle" style={`--d:${0.4 + i * 0.02}s`}>{p.tick}</text>
     ))}
 
-    {/* Invisible hit zones, one per week */}
-    {points.map((p, i) => (
-      <rect class="tc-hit" x={VB.padX + i * slot} y="0" width={slot} height={VB.h}
-        data-i={i} data-cx={p.cx} data-trendy={p.trendY} data-barx={p.barX} data-barw={barW}
-        data-range={p.range} data-short={p.short} data-volume={p.volume} data-avg={p.avg} data-count={p.count} />
-    ))}
+    {/* Drawn after the month ticks, which it hides when they would collide. */}
+    <g class="tc-pill-g tc-mv">
+      <rect class="tc-xpill" />
+      <text class="tc-pill-text" x="0" y={labelY} text-anchor="middle"></text>
+    </g>
   </svg>
 
   <div class="tc-tooltip" aria-hidden="true">
@@ -190,88 +203,106 @@ const uid = 'tc-' + Math.random().toString(36).slice(2, 8);
 </figure>
 
 <script>
-  // Keep in step with the geometry constants in the frontmatter above.
-  const VB_W = 800, VB_H = 288, PLOT_TOP = 44;
-
   function initTrainingChart() {
     const fig = document.querySelector<HTMLElement>('.tchart');
     const svg = fig?.querySelector('svg');
     const tip = fig?.querySelector<HTMLElement>('.tc-tooltip');
     if (!fig || !svg || !tip) return;
 
-    const guide  = svg.querySelector<SVGLineElement>('.tc-guide')!;
-    const pill   = svg.querySelector<SVGGElement>('.tc-pill-g')!;
-    const pillTx = svg.querySelector<SVGTextElement>('.tc-pill-text')!;
+    const VB_W = svg.viewBox.baseVal.width, VB_H = svg.viewBox.baseVal.height;
+    const padL = +svg.dataset.padl!, slot = +svg.dataset.slot!, top = +svg.dataset.top!;
+    const bars   = [...svg.querySelectorAll<SVGPathElement>('.tc-bar')];
+    const ticks  = [...svg.querySelectorAll<SVGTextElement>('.tc-xlabel')];
+    const cursor = svg.querySelector<SVGLineElement>('.tc-cursor')!;
     const dot    = svg.querySelector<SVGCircleElement>('.tc-dot')!;
-    const bars   = svg.querySelectorAll<SVGPathElement>('.tc-bar');
-    const els = {
-      date: tip.querySelector<HTMLElement>('.tc-tip-date')!,
-      vol:  tip.querySelector<HTMLElement>('.tc-tip-vol')!,
-      avg:  tip.querySelector<HTMLElement>('.tc-tip-avg')!,
-      cnt:  tip.querySelector<HTMLElement>('.tc-tip-cnt')!,
-    };
-    let activeBar: SVGPathElement | null = null;
+    const pill   = svg.querySelector<SVGGElement>('.tc-pill-g')!;
+    const pillBg = svg.querySelector<SVGRectElement>('.tc-xpill')!;
+    const pillTx = svg.querySelector<SVGTextElement>('.tc-pill-text')!;
+    const [date, vol, avg, cnt] = ['date', 'vol', 'avg', 'cnt']
+      .map(k => tip.querySelector<HTMLElement>(`.tc-tip-${k}`)!);
+    let current = -1;
 
     // Draw-in reveal when the chart scrolls into view.
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
       fig.classList.add('tc-anim');
       new IntersectionObserver((entries, obs) => {
         if (entries.some(e => e.isIntersecting)) {
-          fig!.classList.add('tc-in');
+          fig.classList.add('tc-in');
           obs.disconnect();
         }
       }, { threshold: 0.25 }).observe(fig);
     }
 
-    function showPoint(hit: HTMLElement) {
+    function show(i: number) {
+      if (i === current) return;
       // First hover: snap into place instead of gliding from the last spot.
-      if (!fig!.classList.contains('tc-active')) {
+      if (current < 0) {
         fig!.classList.add('tc-snap');
         requestAnimationFrame(() => requestAnimationFrame(() => fig!.classList.remove('tc-snap')));
       }
+      bars[current]?.classList.remove('tc-on');
+      current = i;
+      const bar = bars[i];
+      bar.classList.add('tc-on');
 
-      const rect   = svg!.getBoundingClientRect();
-      const i      = +hit.dataset.i!;
-      const cx     = +hit.dataset.cx!;
-      const trendY = +hit.dataset.trendy!;
+      const cx = +bar.dataset.cx!, ty = +bar.dataset.trendy!;
+      cursor.style.transform = `translateX(${cx}px)`;
+      dot.style.transform    = `translate(${cx}px, ${ty}px)`;
+      pill.style.transform   = `translateX(${cx}px)`;
 
-      guide.style.transform = `translateY(${trendY}px)`;
-      dot.style.transform   = `translate(${cx}px, ${trendY}px)`;
-      pill.style.transform  = `translateX(${cx}px)`;
-      pillTx.textContent    = hit.dataset.short ?? '';
+      // Size the pill to its text, then hide any month tick it would overlap.
+      pillTx.textContent = bar.dataset.short!;
+      const bb = pillTx.getBBox(), half = bb.width / 2 + bb.height / 2;
+      for (const [k, v] of Object.entries({ x: -half, width: half * 2, y: bb.y - 3, height: bb.height + 6, rx: bb.height / 2 + 3 }))
+        pillBg.setAttribute(k, String(v));
+      for (const t of ticks) {
+        const gap = Math.abs(+t.getAttribute('x')! - cx) - t.getComputedTextLength() / 2;
+        t.classList.toggle('tc-hidden', gap < half + 6);
+      }
 
-      activeBar?.classList.remove('tc-on');
-      activeBar = bars[i] ?? null;
-      activeBar?.classList.add('tc-on');
+      date.textContent = bar.dataset.range!;
+      vol.textContent  = `${bar.dataset.volume} kg`;
+      avg.textContent  = `${bar.dataset.avg} kg`;
+      cnt.textContent  = bar.dataset.count!;
 
-      els.date.textContent = hit.dataset.range ?? '';
-      els.vol.textContent  = `${hit.dataset.volume} kg`;
-      els.avg.textContent  = `${hit.dataset.avg} kg`;
-      els.cnt.textContent  = hit.dataset.count ?? '';
-
-      // Pin the tooltip beside the trend point, flipping side past the
-      // midpoint and clamping into the plot so it never covers the header.
-      const px  = (cx / VB_W) * rect.width;
-      const half = tip!.offsetHeight / 2;
-      const lim  = (PLOT_TOP / VB_H) * rect.height + half;
-      const py   = Math.min(Math.max((trendY / VB_H) * rect.height, lim), rect.height - half);
-      tip!.style.left      = `${px}px`;
-      tip!.style.top       = `${py}px`;
-      tip!.style.transform = cx > VB_W / 2
-        ? 'translate(calc(-100% - 16px), -50%)'
-        : 'translate(16px, -50%)';
+      // Tooltip beside the trend point, flipping past the midpoint and
+      // clamped inside the chart on both axes.
+      const rect = svg!.getBoundingClientRect();
+      const tw = tip!.offsetWidth, th = tip!.offsetHeight;
+      const px = (cx / VB_W) * rect.width;
+      const x  = cx > VB_W / 2 ? px - 16 - tw : px + 16;
+      const y  = (ty / VB_H) * rect.height;
+      const minY = (top / VB_H) * rect.height;
+      tip!.style.left = `${Math.min(Math.max(x, 0), rect.width - tw)}px`;
+      tip!.style.top  = `${Math.min(Math.max(y - th / 2, minY), rect.height - th)}px`;
 
       fig!.classList.add('tc-active');
     }
 
-    fig.querySelectorAll<HTMLElement>('.tc-hit').forEach(hit =>
-      hit.addEventListener('mouseenter', () => showPoint(hit))
-    );
-    svg.addEventListener('mouseleave', () => {
-      fig.classList.remove('tc-active');
-      activeBar?.classList.remove('tc-on');
-      activeBar = null;
-    });
+    function hide() {
+      bars[current]?.classList.remove('tc-on');
+      ticks.forEach(t => t.classList.remove('tc-hidden'));
+      current = -1;
+      fig!.classList.remove('tc-active');
+    }
+
+    // One pointer handler for mouse and touch: horizontal drag scrubs weeks,
+    // vertical drag still scrolls the page (touch-action: pan-y).
+    function scrub(e: PointerEvent) {
+      const rect = svg!.getBoundingClientRect();
+      const x = ((e.clientX - rect.left) / rect.width) * VB_W;
+      show(Math.min(bars.length - 1, Math.max(0, Math.floor((x - padL) / slot))));
+    }
+    svg.addEventListener('pointermove', scrub);
+    svg.addEventListener('pointerdown', scrub);
+    svg.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hide(); });
+    // Touch has no "leave": a tap anywhere outside the chart dismisses it.
+    // The listener lives on document, so drop it when the page is swapped out.
+    const ac = new AbortController();
+    document.addEventListener('pointerdown', e => {
+      if (current >= 0 && !fig.contains(e.target as Node)) hide();
+    }, { signal: ac.signal });
+    document.addEventListener('astro:before-swap', () => ac.abort(), { once: true });
   }
 
   document.addEventListener('astro:page-load', initTrainingChart);
