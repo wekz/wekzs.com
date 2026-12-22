@@ -81,6 +81,10 @@ type Figure = {
   size: number;                   // its longer side
   lean: number;                   // wide figures turn less, or their ends would swing too far
   turns: boolean;                 // a logo faces forward; only big text turns towards the pointer
+  own: CanvasRenderingContext2D | null; // see ownCanvas
+  ownX: number; ownY: number;     // the figure's middle on that canvas
+  tint: number;                   // 0 white, 1 in colour: the link is hovered or focused
+  burst: number;                  // when it was last pressed
   // the turn of this frame
   cx: number; sx: number; cy: number; sy: number;
 };
@@ -192,6 +196,29 @@ function readFigure(el: FigureElement) {
     /** A random spot in one of those pixels, in px from the middle. */
     spot: (i: number) => [((i % w) + random() - midX) / scale, (Math.floor(i / w) + random() - midY) / scale],
   };
+}
+
+const LOGO_GIVE = 7; // px
+const ROOM = 32; // px around a logo for its dust to move in
+
+/**
+ * A logo sits in a menu that scrolls, and the sky does not: drawn on the sky it
+ * trails behind every flick. On a canvas inside its link the browser moves both.
+ */
+function ownCanvas(el: FigureElement) {
+  const link = el.closest('a');
+  if (!link) return null;
+  let own = link.querySelector('canvas');
+  if (!own) {
+    own = document.createElement('canvas');
+    own.setAttribute('aria-hidden', 'true');
+    // inline, so it can't come loose while a page swap replaces the stylesheets
+    link.style.position = 'relative';
+    own.style.position = 'absolute';
+    own.style.pointerEvents = 'none';
+    link.append(own);
+  }
+  return own.getContext('2d');
 }
 
 export function startStars(canvas: HTMLCanvasElement) {
@@ -345,7 +372,7 @@ export function startStars(canvas: HTMLCanvasElement) {
       }
       const key = el.dataset.figure!, before = known.get(key);
       return {
-        key, el, size, leaving: false, turns: text.fontSize >= 48,
+        key, el, size, own: ownCanvas(el), ownX: 0, ownY: 0, tint: before?.tint ?? 0, burst: before?.burst ?? -9, leaving: false, turns: text.fontSize >= 48,
         gatherAt: before?.gatherAt ?? time, light: before?.light ?? 1,
         give: min(1, text.fontSize / 90),
         x: text.x, y: text.y,
@@ -371,6 +398,17 @@ export function startStars(canvas: HTMLCanvasElement) {
       const r = f.el.getBoundingClientRect();
       f.x = r.left + r.width / 2 + f.offX;
       f.y = r.top + r.height / 2 + f.offY;
+      if (f.own) {
+        // on whole pixels of the page, or the browser would blur it
+        const { style, parentElement } = f.own.canvas, link = parentElement!.getBoundingClientRect();
+        const side = Math.ceil(f.size) + 2 * ROOM, x = f.x + scrollX, y = f.y + scrollY;
+        const left = Math.round(x - side / 2), top = Math.round(y - side / 2);
+        f.ownX = x - left;
+        f.ownY = y - top;
+        style.left = `${left - link.left - scrollX}px`;
+        style.top = `${top - link.top - scrollY}px`;
+        style.width = style.height = `${side}px`;
+      }
     }
     quiet = [...document.querySelectorAll<HTMLElement>('[data-quiet]')].map(el => {
       const r = el.getBoundingClientRect();
@@ -399,6 +437,8 @@ export function startStars(canvas: HTMLCanvasElement) {
     measure();
   }
 
+  const over = (f: Figure) => max(Math.abs(pointer.toX - f.x), Math.abs(pointer.toY - f.y)) < f.size / 2 + 4;
+
   function simulate(dt: number) {
     // The pointer, slightly smoothed, and the stretch it covered this frame.
     const fromX = pointer.x, fromY = pointer.y;
@@ -412,6 +452,11 @@ export function startStars(canvas: HTMLCanvasElement) {
     pointer.acrossY += ((pointer.on ? (pointer.toY / H) * 2 - 1 : 0) - pointer.acrossY) * lean;
     wake += (wakeTo - wake) * (1 - exp(-5 * dt));
     for (const f of figures) f.light += ((f.leaving || regather ? 0 : 1) - f.light) * (1 - exp(-(f.leaving || regather ? 7 : 3) * dt));
+    for (const f of figures) {
+      if (!f.own) continue;
+      // by position: :hover drops out for a moment whenever the page is swapped
+      f.tint += ((pointer.on && over(f) || f.el.closest('a')?.matches(':focus-visible') ? 1 : 0) - f.tint) * (1 - exp(-8 * dt));
+    }
 
     const mx = pointer.x - fromX, my = pointer.y - fromY, moved = hypot(mx, my);
     const dirX = moved ? mx / moved : 0, dirY = moved ? my / moved : 0;
@@ -540,8 +585,11 @@ export function startStars(canvas: HTMLCanvasElement) {
 
       // a little room, and a little light, around a resting pointer
       const px = x - pointer.x, py = y - pointer.y, d2 = px * px + py * py;
-      x += ox;
-      y += oy;
+      // A quick flick can throw dust further than a small logo is wide, and it is gone
+      // for a moment. So there it gives way less and less, never past LOGO_GIVE.
+      const held = dust && !warping && !regather && figures[owner[i]].own ? LOGO_GIVE / (LOGO_GIVE + hypot(ox, oy)) : 1;
+      x += ox * held;
+      y += oy * held;
       if (d2 < REACH * REACH * 12) {
         const close = pointer.weight * exp(-d2 / (REACH * REACH * 2.4)), d = max(sqrt(d2), 1);
         const room = dust ? figures[owner[i]].give * 11 : 11;
@@ -590,7 +638,10 @@ export function startStars(canvas: HTMLCanvasElement) {
       const dt = min(max((at - last) / 1000, 0), 0.04);
       last = at;
       time += dt;
-      if (figures.some(f => f.leaving && f.light < 0.01)) buildDust(); // drops the faded ones
+      if (figures.some(f => f.leaving && f.light < 0.01)) {
+        buildDust(); // drops the faded ones
+        measure();   // new figures don't know their place yet
+      }
       const before = performance.now();
       simulate(dt);
       // a machine that can't keep up gets less dust instead of a slow page
@@ -600,6 +651,7 @@ export function startStars(canvas: HTMLCanvasElement) {
         cost = 0;
       }
     }
+    drawOwn();
     gl.uniform3f(uniforms.page, W, H, dpr);
     gl.uniform2f(uniforms.now, time, wake);
     gl.uniform1f(uniforms.ink, document.documentElement.dataset.theme === 'light' ? 0.12 : 1);
@@ -609,6 +661,72 @@ export function startStars(canvas: HTMLCanvasElement) {
     gl.drawArrays(gl.POINTS, 0, warping ? SKY_MAX : skyCount);
     if (total > SKY_MAX) gl.drawArrays(gl.POINTS, SKY_MAX, total - SKY_MAX);
     if (warping) drawStreaks();
+  }
+
+  /** Moves a settled logo from the sky to its own canvas. The same dots as in VERT and FRAG. */
+  function drawOwn() {
+    figures.forEach((f, n) => {
+      if (!f.own) return;
+      const { own } = f, side = Math.round((Math.ceil(f.size) + 2 * ROOM) * dpr);
+      if (own.canvas.width !== side) own.canvas.width = own.canvas.height = side;
+      own.clearRect(0, 0, side, side);
+      // flying in or out it needs the whole sky
+      if (warping || regather || f.leaving || !f.el.isConnected || time - f.gatherAt < GATHER_TIME) return;
+      // The dust may part, the letter as a whole stays put: a flick pushes every
+      // speck the same way, so what they have in common is taken out.
+      let dx = 0, dy = 0, count = 0;
+      for (let i = SKY_MAX; i < total; i++) {
+        if (owner[i] !== n) continue;
+        dx += live[i * 3] - f.x - fixed[i * 8 + 4] * f.size;
+        dy += live[i * 3 + 1] - f.y - fixed[i * 8 + 5] * f.size;
+        count++;
+      }
+      const midX = f.ownX - f.x - dx / max(count, 1), midY = f.ownY - f.y - dy / max(count, 1);
+      // Pressed: out in a flash, back within a second. By the clock and not by the
+      // springs, because the press also loads a page, and that builds new dust.
+      const since = (time - f.burst) / 0.14, blow = since < 9 ? since * exp(1 - since) : 0;
+      own.fillStyle = '#fff';
+      for (let i = SKY_MAX; i < total; i++) {
+        if (owner[i] !== n) continue;
+        const a = i * 3, b = i * 8, seed = fixed[b + 1], phase = fixed[b] * 6.2832;
+        const hx = fixed[b + 4], hy = fixed[b + 5];
+        let x = live[a] + midX + 0.6 * sin(time * 0.9 + phase);
+        let y = live[a + 1] + midY + 0.6 * cos(time * 0.8 + phase * 1.7);
+        let light = fixed[b + 3] * live[a + 2];
+        if (blow) {
+          const angle = Math.atan2(hy, hx) + 1.6 * (fixed[b] - 0.5), far = blow * (4 + 24 * seed * seed);
+          x += cos(angle) * far;
+          y += sin(angle) * far;
+        }
+        if (fixed[b + 6] > 1.5) {
+          const life = (time * (0.05 + 0.07 * seed) + fixed[b]) % 1, r = max(hypot(hx, hy), 0.01);
+          const far = life * fixed[b + 7] * (0.15 + 0.4 * seed);
+          x += (hx / r + 0.4 * sin(life * 5 + phase)) * far;
+          y += (hy / r + 0.4 * cos(life * 4 + phase)) * far;
+          light *= 1.5 * sin(life * 3.1416);
+        }
+        const band = hx + hy * 0.35 - ((time % 8) * 0.9 - 1.4);
+        light *= (1 + 1.3 * exp(-band * band * 30) + 0.5 * wake) * (0.88 + 0.12 * sin(time * 2.1 + phase * 5));
+        const dots = fixed[b + 2] * dpr, faint = min(1, dots / 1.7);
+        own.globalAlpha = clamp01(light * faint * faint);
+        own.beginPath();
+        own.arc(x * dpr, y * dpr, (max(dots, 1.7) + 1) * 0.35, 0, 6.2832); // as much light as the soft dot
+        own.fill();
+        live[a + 2] = 0; // not on the sky as well
+      }
+      if (f.tint > 0.01) {
+        // colours only what is already drawn; the same cyan to green as the favicon
+        const half = f.size / 2, colour = own.createLinearGradient(
+          (f.ownX - half) * dpr, (f.ownY - half) * dpr, (f.ownX + half) * dpr, (f.ownY + half) * dpr);
+        colour.addColorStop(0.1, '#8be9fd');
+        colour.addColorStop(0.9, '#50fa7b');
+        own.globalCompositeOperation = 'source-atop';
+        own.globalAlpha = f.tint;
+        own.fillStyle = colour;
+        own.fillRect(0, 0, side, side);
+        own.globalCompositeOperation = 'source-over';
+      }
+    });
   }
 
   function drawStreaks() {
@@ -659,6 +777,7 @@ export function startStars(canvas: HTMLCanvasElement) {
         const el = here.get(f.key);
         if (el) {
           f.el = el;
+          f.own = ownCanvas(el);
           el.classList.add('is-dust');
         } else {
           f.leaving = true;
@@ -693,6 +812,7 @@ export function startStars(canvas: HTMLCanvasElement) {
   }, { passive: true });
   addEventListener('pointerdown', e => {
     move(e.clientX, e.clientY);
+    for (const f of figures) if (f.own && over(f)) f.burst = time;
     rings = [{ x: e.clientX, y: e.clientY, at: time }, ...rings].slice(0, 3);
   }, { passive: true });
   addEventListener('touchmove', e => move(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
@@ -712,7 +832,10 @@ export function startStars(canvas: HTMLCanvasElement) {
   canvas.addEventListener('webglcontextlost', e => {
     e.preventDefault();
     cancelAnimationFrame(raf);
-    for (const { el } of figures) el.classList.remove('is-dust');
+    for (const { el, own } of figures) {
+      el.classList.remove('is-dust');
+      own?.clearRect(0, 0, own.canvas.width, own.canvas.height);
+    }
     warpAt = -1;
     warping = 0;
     regather = false;

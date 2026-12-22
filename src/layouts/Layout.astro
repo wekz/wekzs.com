@@ -57,8 +57,8 @@ const canonicalURL = new URL(Astro.url.pathname, Astro.site);
     <meta name="twitter:image" content={new URL('/og.jpg', Astro.site)} />
     <title>{title}</title>
     {fonts.map(href => <link rel="preload" href={href} as="font" type="font/woff2" crossorigin />)}
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=4" /> <!-- bump v when the icon changes: browsers keep favicons for ages -->
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=4" />
     <meta name="theme-color" content="#000000" />
     {jsonLd && (
       <script type="application/ld+json" set:html={JSON.stringify(jsonLd).replace(/</g, '\\u003c')} />
