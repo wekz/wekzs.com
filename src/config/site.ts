@@ -2,7 +2,7 @@
 // Import from here instead of hardcoding URLs across components.
 export const SITE = {
   name:        'Veljko Aleksić',
-  role:        'QA Automation Engineer',
+  role:        'QA Automation & DevOps Engineer',
   domain:      'wekzs.com',
   email:       'reach@wekzs.com',
   description: 'Obsessed with how things work and why they break.',

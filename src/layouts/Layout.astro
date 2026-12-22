@@ -2,6 +2,7 @@
 // Root layout — wraps every page. Nav, Footer, and CommandPalette live here
 // so they persist across View Transitions without re-mounting.
 import { ClientRouter } from 'astro:transitions';
+import Stars from '@/components/Stars.astro';
 import Nav from '@/components/Nav.astro';
 import Footer from '@/components/Footer.astro';
 import CommandPalette from '@/components/CommandPalette.astro';
@@ -29,7 +30,7 @@ const canonicalURL = new URL(Astro.url.pathname, Astro.site);
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -56,19 +57,14 @@ const canonicalURL = new URL(Astro.url.pathname, Astro.site);
     {fonts.map(href => <link rel="preload" href={href} as="font" type="font/woff2" crossorigin />)}
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <meta name="theme-color" content="#08070b" />
+    <meta name="theme-color" content="#000000" />
     {jsonLd && (
       <script type="application/ld+json" set:html={JSON.stringify(jsonLd).replace(/</g, '\\u003c')} />
     )}
     <ClientRouter />
-    <!-- is:inline = runs before first paint, prevents flash of wrong theme/key -->
+    <!-- is:inline = runs before first paint, prevents flash of the wrong key -->
     <script is:inline>
       const applyEarly = () => {
-        // Theme: avoid a flash of the wrong color scheme
-        const t = localStorage.getItem('theme') || 'dark';
-        document.documentElement.setAttribute('data-theme', t);
-        const tc = document.querySelector('meta[name="theme-color"]');
-        if (tc) tc.setAttribute('content', t === 'dark' ? '#08070b' : '#ffffff');
         // OS: tag <html> so CSS can show ⌘ on Mac and Ctrl elsewhere with no flash
         const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform) ||
                       navigator.userAgentData?.platform === 'macOS';
@@ -81,9 +77,10 @@ const canonicalURL = new URL(Astro.url.pathname, Astro.site);
     </script>
   </head>
   <body>
+    <Stars />
     <CommandPalette transition:persist />
     <Nav />
-    <main class={wide ? 'wide' : 'contained'}>
+    <main class={wide ? 'wide' : 'contained'} data-quiet={wide ? undefined : '0.3'}>
       <slot />
     </main>
     <Footer />

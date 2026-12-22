@@ -13,6 +13,6 @@ Copy `.env.example` to `.env` and add your `HEVY_API_KEY`. Without it the traini
 
 ---
 
-**Stack** — Astro 7, MDX, View Transitions, Dracula palette, Inter + JetBrains Mono
+**Stack** — Astro 7, MDX, View Transitions, WebGL star field, Dracula palette, Inter + JetBrains Mono
 
-**Hosting** — Vercel (push to main → deploys). Monthly Hevy data refresh via GitHub Actions + Vercel Deploy Hook.
+**Hosting** — Vercel (push to main → deploys). Daily Hevy data refresh via GitHub Actions + Vercel Deploy Hook.

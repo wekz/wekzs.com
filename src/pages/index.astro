@@ -1,5 +1,6 @@
 ---
 import Layout from '@/layouts/Layout.astro';
+import WarpButton from '@/components/WarpButton.astro';
 import { SITE } from '@/config/site';
 
 const personSchema = {
@@ -16,23 +17,25 @@ const personSchema = {
 <Layout title="Veljko Aleksić" wide jsonLd={personSchema}>
   <section class="home-hero page-home">
     <div class="home-main">
-      <div class="home-left">
+      <div class="home-left" data-quiet="0.12">
         <div class="home-badge" aria-label="// open for contribution">
           <span class="home-badge-comment" data-text="//"></span><span class="home-badge-text" data-text="open_to_collaborate"></span>
         </div>
-        <h1><span class="home-name-v" data-text="Veljko">Veljko</span> <span class="home-name-a" data-text="Aleksić">Aleksić</span></h1>
-        <p class="home-role">QA Engineer at <a href="/work" class="home-role-link">ecd.rs</a></p>
+        <h1 data-figure="name">Veljko <br />Aleksić</h1>
+        <p class="home-role">I test it, ship it, keep it running.</p>
         <p class="home-desc">Obsessed with how things work and why they break.</p>
-        <button class="home-cmd-hint" id="open-cmd" aria-label="Open command palette">
+        <button class="home-cmd-hint" data-open-palette data-wake aria-label="Open command palette">
           Press <span class="home-cmd-keys"><kbd class="cmd-mod-key"><span class="mod-mac">⌘</span><span class="mod-other">Ctrl</span></kbd><kbd>K</kbd></span> to start <span class="arrow">→</span>
         </button>
       </div>
-      <div class="home-right">
+      {/* phones only: elsewhere the rocket is in the nav */}
+      <div class="home-rocket"><WarpButton dust /></div>
+      <div class="home-right" data-quiet="0.12">
         <div class="home-meta-item">
           <span class="home-meta-label">LOCAL</span>
           <span class="home-meta-value">Belgrade · <span id="home-clock"></span></span>
         </div>
-        <div class="home-meta-item">
+        <div class="home-meta-item home-focus">
           <span class="home-meta-label">FOCUS</span>
           <span class="home-meta-value">Reliability · Quality / Security</span>
         </div>
@@ -47,11 +50,7 @@ const personSchema = {
 
 <script>
   document.addEventListener('astro:page-load', () => {
-    document.getElementById('open-cmd')?.addEventListener('click', () => {
-      document.dispatchEvent(new CustomEvent('open-command-palette'));
-    });
-
-    // Type out the badge like a real dev at a keyboard: type the // (purple),
+    // Type out the badge like a real dev at a keyboard: type the // (bright),
     // grey it out VS Code style, then fumble the word — typo, pause, backspace,
     // retype — with an uneven human rhythm.
     const badge = document.querySelector('.home-badge');
@@ -68,7 +67,7 @@ const personSchema = {
 
       if (!firstLoad || reducedMotion) {
         // Soft navigation back to home — show the finished state instantly,
-        // grey // with no purple flash (no is-typing/is-typed needed).
+        // grey // with no bright flash (no is-typing/is-typed needed).
         commentEl.textContent = '//';
         textEl.textContent = ' open_for_contribution';
         cmdHint?.classList.add('shown');
@@ -102,10 +101,10 @@ const personSchema = {
       // "Press to start" flicks on once the badge line is finished.
       (async () => {
         await wait(rnd(700, 1000));
-        badge?.classList.add('is-typing');       // live purple while typing
+        badge?.classList.add('is-typing');       // bright while typing
         await typeStr(commentEl, '//');
         badge?.classList.remove('is-typing');
-        badge?.classList.add('is-typed');        // settle purple -> grey
+        badge?.classList.add('is-typed');        // settle bright -> grey
         await wait(rnd(150, 250));
         await typeStr(textEl, ' open_to_c');     // wrong word starting…
         await wait(rnd(650, 850));               // well, that too, but...
@@ -118,34 +117,6 @@ const personSchema = {
       }
     }
 
-    // Spotlight hover on the hero name: feed the cursor position (relative to
-    // each name span) to the CSS mask that reveals the coloured copy.
-    // Writes happen once per frame (rAF) with a light lerp — the spot glides
-    // after the cursor instead of chasing every mousemove event.
-    const heroH1 = document.querySelector<HTMLElement>('.home-left h1');
-    if (heroH1 && matchMedia('(hover: hover)').matches) {
-      const names = [...heroH1.querySelectorAll<HTMLElement>('[data-text]')];
-      let tx = 0, ty = 0, cx = 0, cy = 0, raf = 0;
-      const tick = () => {
-        cx += (tx - cx) * 0.22;
-        cy += (ty - cy) * 0.22;
-        for (const span of names) {
-          const r = span.getBoundingClientRect();
-          span.style.setProperty('--mx', `${(cx - r.left).toFixed(1)}px`);
-          span.style.setProperty('--my', `${(cy - r.top).toFixed(1)}px`);
-        }
-        raf = requestAnimationFrame(tick);
-      };
-      heroH1.addEventListener('mouseenter', (e) => {
-        cx = tx = e.clientX;
-        cy = ty = e.clientY;
-        cancelAnimationFrame(raf);
-        raf = requestAnimationFrame(tick);
-      });
-      heroH1.addEventListener('mousemove', (e) => { tx = e.clientX; ty = e.clientY; });
-      heroH1.addEventListener('mouseleave', () => cancelAnimationFrame(raf));
-    }
-
     const clockEl = document.getElementById('home-clock');
     if (clockEl) {
       const fmt = new Intl.DateTimeFormat('en-GB', {
@@ -156,16 +127,10 @@ const personSchema = {
       });
       const tick = () => { clockEl.textContent = fmt.format(new Date()); };
       tick();
-      // Clear the previous visit's timers — every soft navigation back home
-      // re-runs this block, and stale intervals would pile up for the session.
+      // one timer per document, not one more on every visit to this page
       const w = window as any;
-      clearTimeout(w.__clockTimeout);
-      clearInterval(w.__clockInterval);
-      const now = new Date();
-      w.__clockTimeout = setTimeout(() => {
-        tick();
-        w.__clockInterval = setInterval(tick, 60000);
-      }, (60 - now.getSeconds()) * 1000);
+      clearInterval(w.__clock);
+      w.__clock = setInterval(tick, 5000);
     }
   });
 </script>

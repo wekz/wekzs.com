@@ -1,5 +1,5 @@
 ---
-import ThemeToggle from './ThemeToggle.astro';
+import WarpButton from './WarpButton.astro';
 
 const links = [
   { href: '/about', label: 'About' },
@@ -12,7 +12,7 @@ const current = Astro.url.pathname;
 ---
 
 <nav>
-  <a href="/" class="logo" aria-label="Home" draggable="false">W</a>
+  <a href="/" class="logo" aria-label="Home" title="Home" draggable="false" data-wake><span data-figure="logo">W</span></a>
 
   <ul id="nav-list">
     <span class="nav-highlight" aria-hidden="true"></span>
@@ -30,26 +30,21 @@ const current = Astro.url.pathname;
   </ul>
 
   <div class="nav-right">
-    <ThemeToggle />
-    <button id="cmd-trigger" aria-label="Open command palette" title="Open command palette">
+    <WarpButton />
+    <button id="cmd-trigger" data-open-palette aria-label="Open command palette" title="Open command palette">
       <span class="cmd-glyph">⌘</span>
       <svg class="cmd-search" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
     </button>
   </div>
 
   <!-- Mobile only: search icon opens the command palette (theme, search, nav all live there) -->
-  <button id="nav-mobile-cmd" aria-label="Open command palette">
+  <button id="nav-mobile-cmd" data-open-palette aria-label="Open command palette">
     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
   </button>
 </nav>
 
 <script>
   function initNav() {
-    // Mobile: single command icon opens the palette
-    document.getElementById('nav-mobile-cmd')?.addEventListener('click', () => {
-      document.dispatchEvent(new CustomEvent('open-command-palette'));
-    });
-
     const list = document.getElementById('nav-list');
     const highlight = list?.querySelector('.nav-highlight') as HTMLElement | null;
     const anchors = list?.querySelectorAll('a');
@@ -107,7 +102,7 @@ const current = Astro.url.pathname;
 
   .logo {
     justify-self: start;
-    font-size: 1.25rem;
+    font-size: 2.25rem; /* much smaller and the dust stops reading as a letter */
     font-weight: 700;
     color: var(--accent);
     letter-spacing: -0.02em;
@@ -139,6 +134,8 @@ const current = Astro.url.pathname;
     pointer-events: none;
     cursor: pointer;
   }
+
+  li { margin: 0; } /* the global list margin pushed the links off centre */
 
   li a {
     position: relative;
@@ -221,8 +218,16 @@ const current = Astro.url.pathname;
   #nav-mobile-cmd:active { color: var(--accent); }
 
   @media (max-width: 600px) {
-    nav { align-items: center; }
-    .logo { align-self: center; font-size: 1.45rem; margin-left: -1px; }
-    #nav-mobile-cmd { display: flex !important; transform: translateY(-2px); }
+    nav { padding: 1rem 1.5rem; }
+    .logo { font-size: 2rem; padding: 0.4rem 0.4rem 0.4rem 0; }
+    li a { font-size: 0.72rem; padding: 0.5rem 0.45rem; letter-spacing: 0.02em; }
+    li a.active::after { bottom: 5px; }
+    .nav-right { display: none; }
+    #nav-mobile-cmd { display: flex; padding: 0.6rem; margin-right: -0.6rem; }
+  }
+
+  /* Narrow phones: just enough less for the four links to fit */
+  @media (max-width: 374px) {
+    li a { font-size: 0.66rem; padding-inline: 0.3rem; letter-spacing: 0; }
   }
 </style>

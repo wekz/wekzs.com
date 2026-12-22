@@ -11,17 +11,9 @@ import Layout from '@/layouts/Layout.astro';
     </p>
     <div class="error-actions">
       <a href="/" class="error-home">← Back home</a>
-      <button class="error-cmd" id="open-cmd-404" aria-label="Open command palette">
+      <button class="error-cmd" data-open-palette aria-label="Open command palette">
         or press <span class="home-cmd-keys"><kbd class="cmd-mod-key"><span class="mod-mac">⌘</span><span class="mod-other">Ctrl</span></kbd><kbd>K</kbd></span> to search
       </button>
     </div>
   </section>
 </Layout>
-
-<script>
-  document.addEventListener('astro:page-load', () => {
-    document.getElementById('open-cmd-404')?.addEventListener('click', () => {
-      document.dispatchEvent(new CustomEvent('open-command-palette'));
-    });
-  });
-</script>

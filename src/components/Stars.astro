@@ -1,0 +1,68 @@
+---
+// Night sky behind the whole site. Text or an svg icon with data-figure="key"
+// is drawn in star dust, stars dim to data-quiet="0-1" behind text, and
+// hovering data-wake lights the dust up. Clicking data-warp jumps to
+// light speed and lands on a random page. See src/lib/stars.ts.
+---
+
+<canvas id="stars" aria-hidden="true" transition:persist></canvas>
+
+<script>
+  import { navigate } from 'astro:transitions/client';
+  import { startStars } from '@/lib/stars';
+  import { playWarp } from '@/lib/sound';
+
+  const canvas = document.querySelector<HTMLCanvasElement>('#stars');
+  const stars = canvas && startStars(canvas);
+  if (stars) {
+    document.addEventListener('astro:page-load', async () => {
+      // the letters are sampled from the real font, so it has to be there first
+      await document.fonts.load('700 100px Inter', 'Wć').catch(() => {});
+      stars.setPage();
+    });
+  }
+
+  // The rocket: Work first, then the rest in random order, before any repeats.
+  const DESTINATIONS = ['about', 'work', 'blog', 'uses', 'cv'];
+  let left: string[] = [];
+  let busy = false;
+
+  function pickDestination() {
+    const elsewhere = (page: string) => !location.pathname.startsWith(`/${page}`);
+    let options = left.filter(elsewhere);
+    if (!options.length) {
+      left = [...DESTINATIONS];
+      options = left.filter(elsewhere);
+    }
+    const page = options.includes('work') ? 'work' : options[Math.floor(Math.random() * options.length)];
+    left = left.filter(p => p !== page);
+    return page;
+  }
+
+  async function warp() {
+    if (busy) return;
+    busy = true;
+    const page = pickDestination();
+    const travel = () => navigate(`/${page}`);
+    if (stars && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const land = playWarp();
+      await stars.warp(travel);
+      land();
+    } else {
+      await travel();
+    }
+    busy = false;
+
+    const note = document.createElement('div');
+    note.className = 'arrived';
+    note.role = 'status';
+    note.textContent = `// arrived: ${page}`;
+    document.body.append(note);
+    setTimeout(() => note.remove(), 2600);
+  }
+
+  document.addEventListener('warp', warp);
+  document.addEventListener('click', e => {
+    if ((e.target as Element).closest('[data-warp]')) warp();
+  });
+</script>
