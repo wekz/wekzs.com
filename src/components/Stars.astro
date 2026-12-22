@@ -54,13 +54,6 @@
       await travel();
     }
     busy = false;
-
-    const note = document.createElement('div');
-    note.className = 'arrived';
-    note.role = 'status';
-    note.textContent = `// arrived: ${page}`;
-    document.body.append(note);
-    setTimeout(() => note.remove(), 2600);
   }
 
   document.addEventListener('warp', warp);

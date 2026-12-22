@@ -291,12 +291,13 @@ export function startStars(canvas: HTMLCanvasElement) {
       return text ? [{ el, text }] : [];
     });
     // px² of glyph * 0.6, plus a denser line of dust along every outline
+    const phone = W < 700;
     const wanted = texts.map(({ el, text }) => {
       // small letters need more to read as solid; an icon should stay a fine line
-      const dense = el instanceof SVGSVGElement ? 1.2 : min(max(60 / text.fontSize, 1), 3);
+      const dense = el instanceof SVGSVGElement ? 1.2 : min(max(60 / text.fontSize, 1), 3) * (phone ? 0.82 : 1);
       return [text.inside.length * 0.15 * dense, text.edge.length * 0.5 * dense];
     });
-    const share = min(1, (W < 700 ? DUST_MAX_SMALL : DUST_MAX) / wanted.flat().reduce((a, b) => a + b, 1));
+    const share = min(1, (phone ? DUST_MAX_SMALL : DUST_MAX) / wanted.flat().reduce((a, b) => a + b, 1));
     const counts = wanted.map(([a, b]) => [Math.round(a * share), Math.round(b * share)]);
     const n = counts.flat().reduce((a, b) => a + b, 0);
 
@@ -328,7 +329,14 @@ export function startStars(canvas: HTMLCanvasElement) {
           const i = slots[next++];
           const [x, y] = text.spot(pixels[Math.floor(random() * pixels.length)]);
           const z = random() * 2 - 1;
-          fixed.set([random(), random(), grain * (0.72 + 1.1 * random() ** 3), bright * (0.5 + 0.95 * random() ** 1.6) * (0.74 + 0.26 * z),
+          let speck = grain * (0.72 + 1.1 * random() ** 3), shine = 0.5 + 0.95 * random() ** 1.6;
+          if (phone) {
+            // held close: pinpoints of the same few device pixels on any screen, and now and then a real star
+            const star = random() ** 6;
+            speck = (1.55 / dpr) * (0.8 + 1.6 * star);
+            shine = 0.6 + 0.8 * random() ** 1.6 + 1.2 * star;
+          }
+          fixed.set([random(), random(), speck, bright * shine * (0.74 + 0.26 * z),
             x / size, y / size, random() < 0.06 ? 2 : 1, text.fontSize * 0.6], i * 8);
           const angle = random() * Math.PI * 2, far = (0.25 + 0.85 * random() ** 0.6) * hypot(W, H) * 0.55;
           start.set([cos(angle) * far, sin(angle) * far * 0.8, z * 0.07 * text.fontSize], i * 3);
@@ -380,7 +388,7 @@ export function startStars(canvas: HTMLCanvasElement) {
     canvas.width = Math.round(W * dpr);
     canvas.height = Math.round(H * dpr);
     gl.viewport(0, 0, canvas.width, canvas.height);
-    skyCount = min(SKY_MAX, Math.round(140 + (W * H) / 2600));
+    skyCount = min(SKY_MAX, Math.round(140 + (W * H) / (W < 700 ? 1500 : 2600)));
     // Mobile browsers resize whenever the URL bar slides away; new dust is only
     // needed when the text itself changed.
     if (figures.length && signature() !== built) buildDust();

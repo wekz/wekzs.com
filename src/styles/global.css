@@ -138,33 +138,6 @@
 main, footer { transition: opacity 0.35s; }
 html.warping :is(main, footer) { opacity: 0; }
 
-/* "// arrived: work", for a moment after a warp */
-.arrived {
-  position: fixed;
-  left: 50%;
-  bottom: 4.5rem;
-  translate: -50%;
-  z-index: 50;
-  font-family: var(--font-mono);
-  font-size: 0.8rem;
-  letter-spacing: 0.04em;
-  white-space: nowrap;
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 0.4rem 0.9rem;
-  pointer-events: none;
-  opacity: 0;
-  animation: arrived 2.5s ease;
-}
-@keyframes arrived {
-  15%, 75% { opacity: 1; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .arrived { opacity: 1; animation: none; }
-}
-
 /* Text drawn in star dust. The real text stays for screen readers and copy;
    if the dust never comes (no WebGL, no JS) it fades in by itself. */
 [data-figure] { animation: figure-fallback 0.5s ease-out 1.6s both; }
@@ -1404,7 +1377,7 @@ footer {
   /* no keys to press here, and search is already in the nav */
   .home-cmd-hint,
   .page-404 .error-cmd { display: none; }
-  .home-desc { margin-bottom: 0; }
+  .home-desc { margin-bottom: 0; text-wrap: balance; }
 
   .home-right {
     flex-direction: row;
