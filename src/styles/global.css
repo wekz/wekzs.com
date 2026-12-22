@@ -144,6 +144,11 @@ html.warping :is(main, footer) { opacity: 0; }
 [data-figure].is-dust { opacity: 0; animation: none; }
 @keyframes figure-fallback { from { opacity: 0; } }
 
+/* Clicking the dust again and again must not select the text around it.
+   Inputs are exempt: Safari blocks typing in them otherwise. */
+body:has(.page-home) { -webkit-user-select: none; user-select: none; }
+body:has(.page-home) input { -webkit-user-select: text; user-select: text; }
+
 /* Home hero — kept here (not in page file) so view transitions never drop it */
 .home-hero {
   flex: 1;
