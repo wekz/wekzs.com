@@ -19,9 +19,10 @@
   --bg: #000000;
   --bg-subtle: #141414;
   --text: #e5e5e5;
-  --text-muted: #8a8a8a;
-  --text-faint: #5c5c5c;
-  --border: #262626;
+  /* on black: text 16:1, muted 8:1, faint 5.3:1; WCAG AA asks for 4.5:1, so never fade these further with opacity */
+  --text-muted: #a0a0a0;
+  --text-faint: #808080;
+  --border: #333333;
   --accent: #ffffff;
   --font-sans: 'Inter', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
@@ -235,20 +236,18 @@ body:has(.page-home) input { -webkit-user-select: text; user-select: text; }
   font-family: var(--font-mono);
   /* Resting state is a muted grey comment — this is what shows on soft
      navigations, so the // never flashes when switching sections. */
-  color: var(--text-muted);
-  opacity: 0.5;
+  color: var(--text-faint);
 }
 
 /* While it's being typed (first load only), the // is bright, snapped on */
 .home-badge.is-typing .home-badge-comment {
   color: var(--accent);
-  opacity: 1;
   transition: none;
 }
 
 /* Once typed, it settles into the muted grey, VS Code style */
 .home-badge.is-typed .home-badge-comment {
-  transition: color 0.5s ease, opacity 0.5s ease;
+  transition: color 0.5s ease;
 }
 
 .home-badge-text {
@@ -303,8 +302,7 @@ body:has(.page-home) input { -webkit-user-select: text; user-select: text; }
   font-size: 0.65rem;
   font-weight: 600;
   letter-spacing: 0.1em;
-  color: var(--text-muted);
-  opacity: 0.55;
+  color: var(--text-faint);
 }
 
 .home-meta-value {
