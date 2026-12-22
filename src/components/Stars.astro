@@ -15,11 +15,13 @@
   const canvas = document.querySelector<HTMLCanvasElement>('#stars');
   const stars = canvas && startStars(canvas);
   if (stars) {
-    document.addEventListener('astro:page-load', async () => {
+    const showPage = async () => {
       // the letters are sampled from the real font, so it has to be there first
       await document.fonts.load('700 100px Inter', 'Wć').catch(() => {});
       stars.setPage();
-    });
+    };
+    showPage(); // the first page-load only comes once everything, analytics included, is in
+    document.addEventListener('astro:page-load', showPage);
   }
 
   // The rocket: Work first, then the rest in random order, before any repeats.

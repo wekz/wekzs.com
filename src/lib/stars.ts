@@ -12,7 +12,7 @@ const SKY = { stiffness: 5.4, damping: 2.7 };      // slow, floaty
 const DUST = { stiffness: 26, damping: 6.4 };      // quick to come back
 const DUST_MAX = 60000, DUST_MAX_SMALL = 30000;    // the second one for phones
 const BUDGET = 5;                                  // ms of simulation per frame before dust is dropped
-const GATHER_DELAY = 0.3, GATHER_TIME = 1.9;       // seconds
+const GATHER_TIME = 1.3, GATHER_SPREAD = 0.3;       // seconds; the last specks set off this much later
 
 const VERT = `
 attribute vec3 live;   // x, y in CSS px; brightness right now
@@ -338,7 +338,7 @@ export function startStars(canvas: HTMLCanvasElement) {
       const key = el.dataset.figure!, before = known.get(key);
       return {
         key, el, size, leaving: false, turns: text.fontSize >= 48,
-        gatherAt: before?.gatherAt ?? time + GATHER_DELAY, light: before?.light ?? 0,
+        gatherAt: before?.gatherAt ?? time, light: before?.light ?? 1,
         give: min(1, text.fontSize / 90),
         x: text.x, y: text.y,
         offX: text.x - box.left - box.width / 2, offY: text.y - box.top - box.height / 2,
@@ -454,12 +454,12 @@ export function startStars(canvas: HTMLCanvasElement) {
         y = fig.y + y1 * closer;
         if (gathered < GATHER_TIME) {
           // in from all over the sky, on a curve, not all at once
-          let g = clamp01((gathered - fixed[f + 1] * 0.45) / 1.45);
+          let g = clamp01((gathered - fixed[f + 1] * GATHER_SPREAD) / (GATHER_TIME - GATHER_SPREAD));
           g = 1 - (1 - g * g * (3 - 2 * g)) ** 2.4;
           const c = cos((1 - g) * 1.5), s = sin((1 - g) * 1.5);
           x += (fig.x + start[a] * c - start[a + 1] * s - x) * (1 - g);
           y += (fig.y + start[a] * s + start[a + 1] * c - y) * (1 - g);
-          light = (0.7 + 0.3 * g) * clamp01(gathered * 3);
+          light = (0.7 + 0.3 * g) * clamp01(gathered * 6);
         }
         light *= fig.light;
       } else {

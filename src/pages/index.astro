@@ -49,7 +49,7 @@ const personSchema = {
 </Layout>
 
 <script>
-  document.addEventListener('astro:page-load', () => {
+  const init = () => {
     // Type out the badge like a real dev at a keyboard: type the // (bright),
     // grey it out VS Code style, then fumble the word — typo, pause, backspace,
     // retype — with an uneven human rhythm.
@@ -100,7 +100,7 @@ const personSchema = {
 
       // "Press to start" flicks on once the badge line is finished.
       (async () => {
-        await wait(rnd(700, 1000));
+        await wait(150);
         badge?.classList.add('is-typing');       // bright while typing
         await typeStr(commentEl, '//');
         badge?.classList.remove('is-typing');
@@ -132,5 +132,7 @@ const personSchema = {
       clearInterval(w.__clock);
       w.__clock = setInterval(tick, 5000);
     }
-  });
+  };
+  init(); // right away: the first astro:page-load waits for the whole page to load
+  document.addEventListener('astro:after-swap', init);
 </script>
