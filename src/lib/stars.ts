@@ -691,9 +691,10 @@ export function startStars(canvas: HTMLCanvasElement) {
   document.documentElement.addEventListener('pointerleave', leave);
   addEventListener('scroll', measure, { passive: true });
   addEventListener('resize', resize);
-  // a new page brings its own <html> attributes; keep it hidden until arrival
-  document.addEventListener('astro:after-swap', () => {
-    if (regather) document.documentElement.classList.add('warping');
+  // A new page brings its own <html> attributes. It has to come in hidden: hiding
+  // it after the swap shows it, fades it out, and then in again on arrival.
+  document.addEventListener('astro:before-swap', e => {
+    if (regather) (e as Event & { newDocument: Document }).newDocument.documentElement.classList.add('warping');
   });
   still.addEventListener('change', () => frame(performance.now()));
   new MutationObserver(() => { if (still.matches) frame(performance.now()); })

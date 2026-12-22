@@ -137,6 +137,7 @@
 /* The page steps aside while the stars rush by. */
 main, footer { transition: opacity 0.35s; }
 html.warping :is(main, footer) { opacity: 0; }
+html.warping body, html.warping body * { pointer-events: none !important; } /* a stray tap would load a second page mid-flight */
 
 /* Text drawn in star dust. The real text stays for screen readers and copy;
    if the dust never comes (no WebGL, no JS) it fades in by itself. */
