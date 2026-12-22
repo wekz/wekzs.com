@@ -24,7 +24,7 @@
     document.addEventListener('astro:page-load', showPage);
   }
 
-  // The rocket: Work first, then the rest in random order, before any repeats.
+  // The rocket: About first, then the rest in random order, before any repeats.
   const DESTINATIONS = ['about', 'work', 'blog', 'uses', 'cv'];
   let left: string[] = [];
   let busy = false;
@@ -36,7 +36,7 @@
       left = [...DESTINATIONS];
       options = left.filter(elsewhere);
     }
-    const page = options.includes('work') ? 'work' : options[Math.floor(Math.random() * options.length)];
+    const page = options.includes('about') ? 'about' : options[Math.floor(Math.random() * options.length)];
     left = left.filter(p => p !== page);
     return page;
   }
