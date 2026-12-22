@@ -222,7 +222,7 @@ export function startStars(canvas: HTMLCanvasElement) {
   const streaks = new Float32Array(SKY_MAX * 6);
   const born = new Float32Array(SKY_MAX).fill(-9); // when a star last (re)appeared
   let quiet: { x0: number; y0: number; x1: number; y1: number; light: number }[] = [];
-  let time = 10, last = 0, raf = 0;
+  let time = 10, last = 0, raf = 0, checked = 0;
   let wake = 0, wakeTo = 0;
   const pointer = { x: 0, y: 0, toX: 0, toY: 0, on: false, weight: 0, acrossX: 0, acrossY: 0 };
   let rings: { x: number; y: number; at: number }[] = [];
@@ -385,13 +385,17 @@ export function startStars(canvas: HTMLCanvasElement) {
     W = w;
     H = h;
     dpr = min(devicePixelRatio || 1, 3, sqrt(9e6 / (W * H)));
-    canvas.width = Math.round(W * dpr);
-    canvas.height = Math.round(H * dpr);
+    const bufferW = Math.round(W * dpr), bufferH = Math.round(H * dpr);
+    if (canvas.width !== bufferW || canvas.height !== bufferH) { // setting it clears the picture
+      canvas.width = bufferW;
+      canvas.height = bufferH;
+    }
     gl.viewport(0, 0, canvas.width, canvas.height);
     skyCount = min(SKY_MAX, Math.round(140 + (W * H) / (W < 700 ? 1500 : 2600)));
     // Mobile browsers resize whenever the URL bar slides away; new dust is only
     // needed when the text itself changed.
-    if (figures.length && signature() !== built) buildDust();
+    const settled = figures.length && figures.every(f => f.el.isConnected && !f.leaving);
+    if (settled && signature() !== built) buildDust();
     measure();
   }
 
@@ -577,6 +581,12 @@ export function startStars(canvas: HTMLCanvasElement) {
       simulate(0);
     } else {
       raf = requestAnimationFrame(frame);
+      // Not every size change comes with a resize event: iOS can open a link from
+      // another app in a small window and grow it silently. So look for ourselves.
+      if (canvas.clientWidth !== W || canvas.clientHeight !== H || at - checked > 500) {
+        checked = at;
+        resize();
+      }
       const dt = min(max((at - last) / 1000, 0), 0.04);
       last = at;
       time += dt;
