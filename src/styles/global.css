@@ -144,6 +144,10 @@ html.warping :is(main, footer) { opacity: 0; }
 [data-figure].is-dust { opacity: 0; animation: none; }
 @keyframes figure-fallback { from { opacity: 0; } }
 
+/* No rubber-band bounce at any edge (this also turns off swiping back here).
+   A window too small for the page can still scroll. */
+html:has(.page-home) { overscroll-behavior: none; }
+
 /* Clicking the dust again and again must not select the text around it.
    Inputs are exempt: Safari blocks typing in them otherwise. */
 body:has(.page-home) { -webkit-user-select: none; user-select: none; }
